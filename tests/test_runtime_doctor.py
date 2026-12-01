@@ -244,7 +244,9 @@ class RuntimeDoctorTests(unittest.TestCase):
 
             doctor = RuntimeDoctor(manager, backup_root=root / "backups", game_running_provider=lambda _p: False)
             diag = doctor.diagnose()
-            self.assertEqual(diag.interrupted_transaction, interrupted)
+            self.assertIsNotNone(diag.interrupted_transaction)
+            assert diag.interrupted_transaction is not None
+            self.assertEqual(diag.interrupted_transaction.resolve(), interrupted.resolve())
             self.assertIn("interrupted_transaction", {f.code for f in diag.findings})
 
             res = doctor.repair(

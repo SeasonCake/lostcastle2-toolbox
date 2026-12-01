@@ -1507,11 +1507,15 @@ class ModManagerTests(unittest.TestCase):
 
             (pkg_dir / "sub").mkdir(exist_ok=True)
             (pkg_dir / "sub" / "Nested.dll").write_bytes(second)
+            target_sub_norm = os.path.normcase(os.path.realpath(os.fspath(pkg_dir / "sub")))
             real_is_symlink = Path.is_symlink
 
             def fake_is_symlink(path_obj: Path) -> bool:
-                if path_obj == pkg_dir / "sub":
-                    return True
+                try:
+                    if os.path.normcase(os.path.realpath(os.fspath(path_obj))) == target_sub_norm:
+                        return True
+                except OSError:
+                    pass
                 return real_is_symlink(path_obj)
 
             with mock.patch.object(Path, "is_symlink", fake_is_symlink):
