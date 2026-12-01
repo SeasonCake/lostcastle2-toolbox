@@ -242,6 +242,45 @@ class SupportDiagnosticsTests(unittest.TestCase):
         self.assertIn("sample.dll", parsed["error"])
         self.assertNotIn("Alice", cleaned)
 
+    def test_corrupt_settings_isolated_features_verified_case_insensitive_and_interop_stale(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            exporter, game = fixture(root)
+            # 1. Corrupt settings.json must NOT abort the application module (M-07)
+            (exporter.config_dir / "settings.json").write_text("{corrupt json", encoding="utf-8")
+            # 2. Add features + case-differing required_path in manifest
+            feat_bytes = b"features-plugin"
+            feat_path = game.parent / "BepInEx/plugins/LC2ToolboxFeatures/LC2ToolboxFeatures.dll"
+            feat_path.parent.mkdir(parents=True, exist_ok=True)
+            feat_path.write_bytes(feat_bytes)
+            manifest_path = exporter.resource_dir / "assets/lc2_runtime_manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["required_paths"] = ["bepinex/core/core.dll"]
+            manifest["features"] = {
+                "target": "BepInEx/plugins/LC2ToolboxFeatures/LC2ToolboxFeatures.dll",
+                "size_bytes": len(feat_bytes),
+                "sha256": hashlib.sha256(feat_bytes).hexdigest().upper(),
+            }
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            # 3. Stale interop vs newer GameAssembly.dll
+            interop_hash = game.parent / "BepInEx/interop/assembly-hash.txt"
+            interop_hash.parent.mkdir(parents=True, exist_ok=True)
+            interop_hash.write_text("old", encoding="utf-8")
+            import os as _os, time as _time
+            old_ts = _time.time() - 3600
+            _os.utime(interop_hash, (old_ts, old_ts))
+            (game.parent / "GameAssembly.dll").write_bytes(b"new-patch")
+
+            report = read_report(exporter.export().path)
+            self.assertEqual(report["modules"]["application"]["status"], "collected")
+            self.assertEqual(report["modules"]["application"]["data"]["settings"]["state"], "invalid")
+            self.assertEqual(report["modules"]["runtime"]["status"], "collected")
+            self.assertTrue(report["modules"]["runtime"]["data"]["features"]["matches"])
+            self.assertTrue(report["modules"]["runtime"]["data"]["interop"]["stale"])
+            finding_codes = {row["code"] for row in report["findings"]}
+            self.assertIn("settings_invalid", finding_codes)
+            self.assertIn("interop_stale", finding_codes)
+
 
 if __name__ == "__main__":
     unittest.main()

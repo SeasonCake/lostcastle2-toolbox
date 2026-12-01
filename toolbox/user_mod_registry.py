@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from dataclasses import dataclass
 import hashlib
 import json
@@ -9,7 +10,14 @@ import shutil
 from typing import Mapping
 import uuid
 
-from .mod_inspector import ModDraft, ModPackageInspector, normalize_member_path, slugify
+from .mod_inspector import (
+    DEFAULT_UNKNOWN_AUTHOR,
+    ModDraft,
+    ModPackageInspector,
+    normalize_author_name,
+    normalize_member_path,
+    slugify,
+)
 from .mod_manager import ID_PATTERN, ModCatalog, ModDescriptor, ModManagerError
 
 
@@ -41,23 +49,93 @@ class UserModRegistry:
         self.inspector = inspector
         self.root.mkdir(parents=True, exist_ok=True)
         self.payload_root.mkdir(parents=True, exist_ok=True)
+        self.last_load_warnings: tuple[str, ...] = ()
+        self.last_quarantined_path: Path | None = None
 
-    def load(self) -> tuple[ModCatalog | None, dict[str, Path]]:
+    def load(
+        self, *, reserved_ids: set[str] | None = None
+    ) -> tuple[ModCatalog | None, dict[str, Path]]:
+        self.last_load_warnings = ()
+        self.last_quarantined_path = None
         if not self.catalog_path.is_file():
             return None, {}
-        catalog = ModCatalog.from_file(self.catalog_path)
+        warnings: list[str] = []
+        try:
+            raw_text = self.catalog_path.read_text(encoding="utf-8-sig")
+            raw_payload = json.loads(raw_text)
+            if not isinstance(raw_payload, dict) or raw_payload.get("schema_version") != 2:
+                raise ModManagerError("Unsupported user MOD catalog version.")
+            raw_entries = raw_payload.get("entries")
+            if not isinstance(raw_entries, list):
+                raise ModManagerError("User MOD catalog entries must be a list.")
+            if not raw_entries:
+                return None, {}
+            used_ids = set(reserved_ids or ())
+            resolved_entries: list[dict[str, object]] = []
+            original_id_by_effective: dict[str, str] = {}
+            for item in raw_entries:
+                if not isinstance(item, dict):
+                    raise ModManagerError("Invalid user MOD catalog entry.")
+                entry = dict(item)
+                original_id = str(entry.get("id", "")).strip()
+                if not original_id or not ID_PATTERN.fullmatch(original_id):
+                    raise ModManagerError(f"Invalid user MOD id: {original_id!r}")
+                effective_id = original_id
+                if effective_id in used_ids:
+                    effective_id = self._unique_id(original_id, used_ids)
+                    entry["id"] = effective_id
+                    warnings.append(
+                        f"自有 MOD「{original_id}」与内置目录重名，已自动调整为「{effective_id}」。"
+                    )
+                used_ids.add(effective_id)
+                original_id_by_effective[effective_id] = original_id
+                resolved_entries.append(entry)
+            catalog = ModCatalog.from_payload(
+                {"schema_version": 2, "entries": resolved_entries}
+            )
+        except (OSError, json.JSONDecodeError, ModManagerError, ValueError) as error:
+            quarantined = self._quarantine_corrupt_catalog()
+            self.last_quarantined_path = quarantined
+            if quarantined is not None:
+                warnings.append(
+                    f"用户 MOD 目录已损坏，已隔离备份至 {quarantined.name}：{error}"
+                )
+            else:
+                warnings.append(f"用户 MOD 目录已损坏且无法读取：{error}")
+            self.last_load_warnings = tuple(warnings)
+            return None, {}
+
         overrides: dict[str, Path] = {}
         for descriptor in catalog.entries:
-            payload = (self.payload_root / descriptor.mod_id).resolve()
+            folder_id = original_id_by_effective.get(descriptor.mod_id, descriptor.mod_id)
+            payload = (self.payload_root / folder_id).resolve()
             self._ensure_contained(payload, self.payload_root)
             overrides[descriptor.mod_id] = payload
+        self.last_load_warnings = tuple(warnings)
         return catalog, overrides
+
+    def _quarantine_corrupt_catalog(self) -> Path | None:
+        if not self.catalog_path.is_file():
+            return None
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        candidate = self.catalog_path.with_name(f"catalog.json.corrupt.{stamp}.bak")
+        counter = 1
+        while candidate.exists():
+            candidate = self.catalog_path.with_name(
+                f"catalog.json.corrupt.{stamp}-{counter}.bak"
+            )
+            counter += 1
+        try:
+            os.replace(self.catalog_path, candidate)
+            return candidate
+        except OSError:
+            return None
 
     def registered_fingerprints(self) -> set[str]:
         fingerprints: set[str] = set()
         for manifest in self.payload_root.glob("*/registration.json"):
             try:
-                payload = json.loads(manifest.read_text(encoding="utf-8"))
+                payload = json.loads(manifest.read_text(encoding="utf-8-sig"))
             except (OSError, json.JSONDecodeError):
                 continue
             value = payload.get("source_fingerprint")
@@ -158,10 +236,21 @@ class UserModRegistry:
         specs: list[dict[str, object]],
         primary_path: str,
     ) -> dict[str, object]:
-        required = ("name", "version", "author", "summary", "usage_hint")
+        required = ("name", "version", "summary", "usage_hint")
         values = {key: str(display.get(key, "")).strip() for key in required}
+        author_raw = str(display.get("author", "")).strip()
+        values["author"] = (
+            normalize_author_name(author_raw) if author_raw else DEFAULT_UNKNOWN_AUTHOR
+        )
         if any(not values[key] for key in required):
             raise UserModRegistryError("MOD 名称、版本、作者、简介和使用方法都必须填写。")
+        ordered_display = {
+            "name": values["name"],
+            "version": values["version"],
+            "author": values["author"],
+            "summary": values["summary"],
+            "usage_hint": values["usage_hint"],
+        }
         primary_name = PurePosixPath(primary_path).name
         matching = [
             spec
@@ -190,10 +279,10 @@ class UserModRegistry:
             operation["panel_hotkey"] = draft.panel_hotkey
         return {
             "id": mod_id,
-            "display": values,
+            "display": ordered_display,
             "operation": operation,
             "integrity_policy": {
-                "version_note": f"user imported {values['version']}",
+                "version_note": f"user imported {ordered_display['version']}",
                 "author_source": "lc2-mod.json or user-confirmed import preview",
                 "author_channel": "local user import",
                 "sha256": primary["sha256"],
@@ -209,7 +298,7 @@ class UserModRegistry:
         if not self.catalog_path.exists():
             return {"schema_version": 2, "entries": []}
         try:
-            payload = json.loads(self.catalog_path.read_text(encoding="utf-8"))
+            payload = json.loads(self.catalog_path.read_text(encoding="utf-8-sig"))
         except (OSError, json.JSONDecodeError) as exception:
             raise UserModRegistryError("用户 MOD 目录损坏。") from exception
         if not isinstance(payload, dict) or payload.get("schema_version") != 2:

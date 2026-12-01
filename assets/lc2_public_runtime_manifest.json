@@ -1,28 +1,28 @@
 {
   "schema_version": 1,
   "build_profile": "distribution",
-  "runtime_version": "Official BepInEx 6.0.0-be.785 + LC2CombatBridge 1.7.4 + LC2ToolboxFeatures 1.9.0",
+  "runtime_version": "Official BepInEx 6.0.0-be.791 + LC2CombatBridge 2.0.0 + LC2ToolboxFeatures 2.0.0",
   "source_identity": {
     "kind": "official_bepinex_build",
     "project": "bepinex_be",
-    "build": 785,
-    "version": "6.0.0-be.785+6abdba4",
-    "commit": "6abdba47eeebe08552282e7a58ef0f4a9ab60b62",
-    "url": "https://builds.bepinex.dev/projects/bepinex_be/785/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.785+6abdba4.zip",
-    "filename": "BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.785+6abdba4.zip",
-    "size_bytes": 34335572,
-    "sha256": "2A7CBF74D26ABE4765C3E662DB1721B923BAC39849EBFEF2CA5DC7DE7E2D9B7F"
+    "build": 791,
+    "version": "6.0.0-be.791+b782da4",
+    "commit": "b782da4ac54e1072d2857f4a2f77c80c3ef08005",
+    "url": "https://builds.bepinex.dev/projects/bepinex_be/791/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.791+b782da4.zip",
+    "filename": "BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.791+b782da4.zip",
+    "size_bytes": 34336890,
+    "sha256": "BB1C510909B69522733791F3A0817A487379A52DA6468A492F1C9C19B3EC6F9A"
   },
   "runtime_archive": {
     "filename": "bepinex-runtime.zip",
-    "size_bytes": 34335572,
-    "sha256": "2A7CBF74D26ABE4765C3E662DB1721B923BAC39849EBFEF2CA5DC7DE7E2D9B7F"
+    "size_bytes": 34336890,
+    "sha256": "BB1C510909B69522733791F3A0817A487379A52DA6468A492F1C9C19B3EC6F9A"
   },
   "runtime_files": [
     {
       "path": ".doorstop_version",
       "size_bytes": 5,
-      "sha256": "75A2F501000D4FE28F74BC7EE66DAE5581959D28B6C44F0C1B0C05CD5BA261E6"
+      "sha256": "AAB86E1DB7618EE7D82B374862D73B7494E0267FA201410012A775DE66F5EABA"
     },
     {
       "path": "BepInEx/core/0Harmony.dll",
@@ -62,7 +62,7 @@
     {
       "path": "BepInEx/core/BepInEx.Core.dll",
       "size_bytes": 138240,
-      "sha256": "352AACC2D5356489A00891F76DB28B6463C81D25BCB02F90035171A669B7E35B"
+      "sha256": "A9C55B457259672EEFC34417E86E627BEAF90ACB11A8AE889191A7FF70F72143"
     },
     {
       "path": "BepInEx/core/BepInEx.Core.xml",
@@ -72,7 +72,7 @@
     {
       "path": "BepInEx/core/BepInEx.Preloader.Core.dll",
       "size_bytes": 52736,
-      "sha256": "EC168752C9A885D9FE035370AC2DBD8B52B91B24CB60FBC425CFCBEE5436DAE9"
+      "sha256": "6689E6396597789C8DB32CF5F625595C9390448E36F1C8607E3934930762D3A4"
     },
     {
       "path": "BepInEx/core/BepInEx.Preloader.Core.xml",
@@ -82,7 +82,7 @@
     {
       "path": "BepInEx/core/BepInEx.Unity.Common.dll",
       "size_bytes": 13824,
-      "sha256": "8A15FAF3191BA107D6A4AC7C61B89E2E030A23B9E74D74773F54572BAA3A39C7"
+      "sha256": "3A8383C8AE0D1FAE1A063B544BBDA86E68F71F83BEF8A06A255D998605C7F3CD"
     },
     {
       "path": "BepInEx/core/BepInEx.Unity.Common.xml",
@@ -91,8 +91,8 @@
     },
     {
       "path": "BepInEx/core/BepInEx.Unity.IL2CPP.dll",
-      "size_bytes": 101888,
-      "sha256": "62C8246A3076BFE459EC80C482381228D0EB1DDE3434FE97AE5255FEF406FE72"
+      "size_bytes": 102912,
+      "sha256": "2060949CA0DB6FDBF47F4A9C5D9AEB3535292EFA79C05C438661F406A40B30AC"
     },
     {
       "path": "BepInEx/core/BepInEx.Unity.IL2CPP.dll.config",
@@ -101,8 +101,8 @@
     },
     {
       "path": "BepInEx/core/BepInEx.Unity.IL2CPP.xml",
-      "size_bytes": 9308,
-      "sha256": "2604E65CC0501AD399FBC8DFDECC64743860A6BFC155E1A393156BC549BD1FC0"
+      "size_bytes": 9726,
+      "sha256": "9FF8FA972A053B2BE0C5B6C0A7DA9C2267D2DFB9656BE353C07355B07A26CCF1"
     },
     {
       "path": "BepInEx/core/Cpp2IL.Core.dll",
@@ -211,8 +211,8 @@
     },
     {
       "path": "changelog.txt",
-      "size_bytes": 5450,
-      "sha256": "E72977A10921E612369D522CBA3A421C177A49CA0FD94B0F4B35F244244E9CDC"
+      "size_bytes": 6004,
+      "sha256": "BEEB8B48CC135810C371D9BA7919283B055B289B2D4B3401AC5763C196E15579"
     },
     {
       "path": "doorstop_config.ini",
@@ -1156,8 +1156,8 @@
     },
     {
       "path": "winhttp.dll",
-      "size_bytes": 26112,
-      "sha256": "8C6CDBC38836DEE87E3368F5DE1994D7C0CCEBF29E4CE7ABA3C0981F9375412C"
+      "size_bytes": 26624,
+      "sha256": "0F39399EBA05DEA9419781187AE2A6B0555AFCDF1859F1319B6213BE7729013B"
     }
   ],
   "required_paths": [
@@ -1176,17 +1176,19 @@
   "bridge": {
     "filename": "LC2CombatBridge.dll",
     "target": "BepInEx/plugins/LC2CombatBridge/LC2CombatBridge.dll",
-    "size_bytes": 102400,
-    "sha256": "190B8B4A8C661C73A32ADF15DF56487E57473E591BFA25520D172A7E188E7DED",
+    "version": "2.0.0",
+    "size_bytes": 104448,
+    "sha256": "CD36897B2FA5EC7518AAD602B7BF5EDB9A406E7C4230FFC7381B9EA4FE5D6083",
     "diagnostics_enabled": false
   },
   "runtime_file_count": 228,
-  "runtime_uncompressed_bytes": 75665788,
+  "runtime_uncompressed_bytes": 75668296,
   "features": {
     "filename": "LC2ToolboxFeatures.dll",
     "target": "BepInEx/plugins/LC2ToolboxFeatures/LC2ToolboxFeatures.dll",
-    "size_bytes": 44032,
-    "sha256": "201F270836632D3AD0481CFCF62B5D2FF471BBA70C3D7736AAAFE786BE909473",
+    "version": "2.0.0",
+    "size_bytes": 80896,
+    "sha256": "137C49EC6D3CC761E031EFCE97050B2F694B88555CA0763F502022776FAD2B17",
     "team_enabled_default": false,
     "loadout_viewing_default": true,
     "gameplay_changes": "manual_camp_requests_only"

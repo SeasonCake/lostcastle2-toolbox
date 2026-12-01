@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import ctypes
 import hashlib
 import json
 import os
@@ -10,6 +11,8 @@ import re
 import shutil
 import stat
 import tempfile
+import threading
+import time
 from typing import Callable
 import uuid
 import zipfile
@@ -18,6 +21,143 @@ import zipfile
 SHA256_PATTERN = re.compile(r"^[0-9A-F]{64}$")
 CONSOLE_SECTION = "Logging.Console"
 CONSOLE_KEY = "Enabled"
+OPERATION_LOCK_FILENAME = ".lc2-toolbox-op.lock"
+_LOCK_GUARD = threading.Lock()
+_ACTIVE_LOCKS: dict[str, tuple[int, str, int]] = {}
+
+
+def _pid_is_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        STILL_ACTIVE = 259
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+        if not handle:
+            return ctypes.get_last_error() == 5  # ACCESS_DENIED -> process exists
+        try:
+            exit_code = ctypes.c_ulong(0)
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return False
+            return exit_code.value == STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+class RuntimeOperationLock:
+    """Owner-checked, thread-safe, cross-process lock under the game directory."""
+
+    def __init__(self, game_root: Path) -> None:
+        self.path = game_root.resolve() / OPERATION_LOCK_FILENAME
+        self._key = str(self.path).casefold()
+        self._token = uuid.uuid4().hex
+        self._acquired = False
+        self._reentrant = False
+
+    def __enter__(self) -> RuntimeOperationLock:
+        tid = threading.get_ident()
+        with _LOCK_GUARD:
+            active = _ACTIVE_LOCKS.get(self._key)
+            if active is not None:
+                owner_tid, owner_token, depth = active
+                if owner_tid == tid:
+                    _ACTIVE_LOCKS[self._key] = (owner_tid, owner_token, depth + 1)
+                    self._reentrant = True
+                    self._acquired = True
+                    return self
+                raise RuntimeSetupConflict(
+                    "另一个工具箱维护操作正在进行中，请等待完成或关闭重复实例。"
+                )
+
+            for _attempt in range(2):
+                try:
+                    fd = os.open(
+                        str(self.path),
+                        os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+                    )
+                except FileExistsError:
+                    if self._break_stale_lock():
+                        continue
+                    raise RuntimeSetupConflict(
+                        "另一个工具箱维护操作正在进行中，请等待完成或关闭重复实例。"
+                    )
+                try:
+                    payload = json.dumps(
+                        {
+                            "pid": os.getpid(),
+                            "thread_id": tid,
+                            "token": self._token,
+                            "started_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                        },
+                        ensure_ascii=False,
+                    )
+                    os.write(fd, payload.encode("utf-8"))
+                finally:
+                    os.close(fd)
+                _ACTIVE_LOCKS[self._key] = (tid, self._token, 1)
+                self._acquired = True
+                return self
+        raise RuntimeSetupConflict("无法获取运行环境维护锁文件。")
+
+    def _break_stale_lock(self) -> bool:
+        try:
+            if self.path.is_symlink():
+                return False
+            raw = json.loads(self.path.read_text(encoding="utf-8-sig"))
+            pid = raw.get("pid") if isinstance(raw, dict) else None
+            if isinstance(pid, int):
+                # Never treat our own live process or any live process as stale.
+                if pid == os.getpid() or _pid_is_alive(pid):
+                    return False
+                self.path.unlink(missing_ok=True)
+                return True
+        except (OSError, ValueError):
+            pass
+        try:
+            if self.path.is_symlink():
+                return False
+            age = time.time() - self.path.stat().st_mtime
+            if age > 300:
+                self.path.unlink(missing_ok=True)
+                return True
+        except OSError:
+            return True
+        return False
+
+    def __exit__(self, *_exc: object) -> None:
+        if not self._acquired:
+            return
+        with _LOCK_GUARD:
+            active = _ACTIVE_LOCKS.get(self._key)
+            if self._reentrant:
+                if active is not None:
+                    owner_tid, owner_token, depth = active
+                    if depth > 1:
+                        _ACTIVE_LOCKS[self._key] = (owner_tid, owner_token, depth - 1)
+                    else:
+                        _ACTIVE_LOCKS.pop(self._key, None)
+                self._reentrant = False
+                self._acquired = False
+                return
+            try:
+                if self.path.is_file() and not self.path.is_symlink():
+                    try:
+                        raw = json.loads(self.path.read_text(encoding="utf-8-sig"))
+                    except (OSError, ValueError):
+                        raw = None
+                    if isinstance(raw, dict) and raw.get("token") == self._token:
+                        self.path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            if active is not None and active[1] == self._token:
+                _ACTIVE_LOCKS.pop(self._key, None)
+            self._acquired = False
 
 
 class RuntimeSetupError(RuntimeError):
@@ -71,45 +211,58 @@ def normalized_relative_path(value: str) -> str:
     return path.as_posix()
 
 
-def console_is_enabled(text: str) -> bool:
+def get_ini_value(text: str, section: str, key: str) -> str | None:
     current_section = ""
+    key_pattern = re.compile(rf"^\s*{re.escape(key)}\s*=\s*(.*?)\s*$", re.IGNORECASE)
     for line in text.splitlines():
         stripped = line.strip()
         if stripped.startswith("[") and stripped.endswith("]"):
             current_section = stripped[1:-1].strip()
             continue
-        if current_section.casefold() != CONSOLE_SECTION.casefold():
+        if current_section.casefold() != section.casefold():
             continue
-        match = re.match(r"^\s*Enabled\s*=\s*(.*?)\s*$", line, re.IGNORECASE)
+        match = key_pattern.match(line)
         if match:
-            return match.group(1).casefold() in {"true", "1", "yes", "on"}
-    return True
+            return match.group(1)
+    return None
 
 
-def disable_console(text: str) -> str:
+def set_ini_value(text: str, section: str, key: str, value: str) -> str:
     lines = text.splitlines()
     current_section = ""
     section_index: int | None = None
+    key_pattern = re.compile(rf"^(\s*{re.escape(key)}\s*=\s*).*$", re.IGNORECASE)
     for index, line in enumerate(lines):
         stripped = line.strip()
         if stripped.startswith("[") and stripped.endswith("]"):
             current_section = stripped[1:-1].strip()
-            if current_section.casefold() == CONSOLE_SECTION.casefold():
+            if current_section.casefold() == section.casefold():
                 section_index = index
             continue
-        if current_section.casefold() != CONSOLE_SECTION.casefold():
+        if current_section.casefold() != section.casefold():
             continue
-        match = re.match(r"^(\s*Enabled\s*=\s*).*$", line, re.IGNORECASE)
+        match = key_pattern.match(line)
         if match:
-            lines[index] = f"{match.group(1)}false"
+            lines[index] = f"{match.group(1)}{value}"
             return "\n".join(lines) + "\n"
     if section_index is not None:
-        lines.insert(section_index + 1, f"{CONSOLE_KEY} = false")
+        lines.insert(section_index + 1, f"{key} = {value}")
     else:
         if lines and lines[-1]:
             lines.append("")
-        lines.extend((f"[{CONSOLE_SECTION}]", f"{CONSOLE_KEY} = false"))
+        lines.extend((f"[{section}]", f"{key} = {value}"))
     return "\n".join(lines) + "\n"
+
+
+def console_is_enabled(text: str) -> bool:
+    value = get_ini_value(text, CONSOLE_SECTION, CONSOLE_KEY)
+    if value is None:
+        return True
+    return value.casefold() in {"true", "1", "yes", "on"}
+
+
+def disable_console(text: str) -> str:
+    return set_ini_value(text, CONSOLE_SECTION, CONSOLE_KEY, "false")
 
 
 class RuntimeSetupManager:
@@ -128,7 +281,8 @@ class RuntimeSetupManager:
         self.game_running_provider = game_running_provider or (lambda _path: False)
         self.backup_root = backup_root.resolve() if backup_root is not None else None
         self.last_backup_path: Path | None = None
-        payload = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+        payload = json.loads(self.manifest_path.read_text(encoding="utf-8-sig"))
+        self.runtime_version = str(payload.get("runtime_version") or "")
         if not isinstance(payload, dict) or payload.get("schema_version") != 1:
             raise RuntimeSetupError("不支持的游戏运行环境清单。")
         self.runtime_archive = self._parse_file_identity(payload.get("runtime_archive"))
@@ -220,19 +374,53 @@ class RuntimeSetupManager:
             and file_sha256(path) == spec.sha256
         )
 
-    def needs_framework_update(self) -> bool:
+    def missing_runtime_files(self) -> tuple[RuntimeFileSpec, ...]:
         game = self._game_exe()
         if game is None:
-            return False
+            return ()
+        missing: list[RuntimeFileSpec] = []
         for spec in self.runtime_files:
             if spec.path.casefold().endswith("bepinex.cfg"):
                 continue
-            target = self._checked_target(game.parent, spec.path)
             if self._is_generated_unity_library(spec):
                 continue
+            target = self._checked_target(game.parent, spec.path)
+            if not target.exists():
+                missing.append(spec)
+        return tuple(missing)
+
+    def mismatched_runtime_files(self) -> tuple[RuntimeFileSpec, ...]:
+        game = self._game_exe()
+        if game is None:
+            return ()
+        mismatched: list[RuntimeFileSpec] = []
+        for spec in self.runtime_files:
+            if spec.path.casefold().endswith("bepinex.cfg"):
+                continue
+            if self._is_generated_unity_library(spec):
+                continue
+            target = self._checked_target(game.parent, spec.path)
             if target.exists() and not self._matches(target, spec):
-                return True
-        return False
+                mismatched.append(spec)
+        return tuple(mismatched)
+
+    def has_existing_bepinex(self, game_exe: Path | None = None) -> bool:
+        game = game_exe.resolve() if game_exe is not None else self._game_exe()
+        if game is None:
+            return False
+        root = game.parent
+        markers = (
+            "winhttp.dll",
+            "doorstop_config.ini",
+            "BepInEx/core/BepInEx.Core.dll",
+            "BepInEx/core/BepInEx.Unity.IL2CPP.dll",
+            "BepInEx/core/BepInEx.dll",
+            "BepInEx/core/BepInEx.Unity.Mono.dll",
+        )
+        return any((root / PurePosixPath(rel)).exists() for rel in markers)
+
+    def needs_framework_update(self) -> bool:
+        return bool(self.mismatched_runtime_files())
 
     @staticmethod
     def _is_generated_unity_library(spec: RuntimeFileSpec) -> bool:
@@ -245,42 +433,48 @@ class RuntimeSetupManager:
         if game_exe is None:
             return RuntimeSetupStatus("game_not_configured", "未定位 LostCastle2.exe")
         game_root = game_exe.parent
-        for relative in self.required_paths:
-            spec = self._spec_by_path[relative.casefold()]
-            target = self._target(game_root, relative)
-            if not target.exists():
-                return RuntimeSetupStatus("missing", "HUD / MOD 运行环境尚未初始化")
-            if self._is_generated_unity_library(spec) and target.is_file():
-                self._checked_target(game_root, relative)
-                continue
-            if relative.casefold().endswith("bepinex.cfg"):
+        try:
+            for relative in self.required_paths:
+                spec = self._spec_by_path[relative.casefold()]
+                target = self._checked_target(game_root, relative)
+                if not target.exists():
+                    return RuntimeSetupStatus("missing", "HUD / MOD 运行环境尚未初始化")
+                if self._is_generated_unity_library(spec) and target.is_file():
+                    continue
+                if relative.casefold().endswith("bepinex.cfg"):
+                    try:
+                        if console_is_enabled(target.read_text(encoding="utf-8-sig")):
+                            return RuntimeSetupStatus("needs_configuration", "需关闭调试控制台")
+                    except (OSError, UnicodeError):
+                        return RuntimeSetupStatus("conflict", "现有 BepInEx 配置无法安全读取")
+                    continue
+                if not self._matches(target, spec):
+                    return RuntimeSetupStatus("conflict", f"现有运行环境文件不同：{relative}")
+            if self.needs_framework_update():
+                return RuntimeSetupStatus("conflict", "现有运行库需要更新为工具箱配套版本")
+            missing = self.missing_runtime_files()
+            if missing:
+                return RuntimeSetupStatus("missing", f"运行环境缺少文件：{missing[0].path}")
+            if self.generated_config is not None:
+                config = self._checked_target(game_root, self.generated_config[0])
+                if not config.exists():
+                    return RuntimeSetupStatus("needs_configuration", "需生成 HUD / MOD 运行环境配置")
                 try:
-                    if console_is_enabled(target.read_text(encoding="utf-8-sig")):
+                    if console_is_enabled(config.read_text(encoding="utf-8-sig")):
                         return RuntimeSetupStatus("needs_configuration", "需关闭调试控制台")
                 except (OSError, UnicodeError):
                     return RuntimeSetupStatus("conflict", "现有 BepInEx 配置无法安全读取")
-                continue
-            if not self._matches(target, spec):
-                return RuntimeSetupStatus("conflict", f"现有运行环境文件不同：{relative}")
-        if self.needs_framework_update():
-            return RuntimeSetupStatus("conflict", "现有运行库需要更新为工具箱配套版本")
-        if self.generated_config is not None:
-            config = self._target(game_root, self.generated_config[0])
-            if not config.exists():
-                return RuntimeSetupStatus("needs_configuration", "需生成 HUD / MOD 运行环境配置")
-            try:
-                if console_is_enabled(config.read_text(encoding="utf-8-sig")):
-                    return RuntimeSetupStatus("needs_configuration", "需关闭调试控制台")
-            except (OSError, UnicodeError):
-                return RuntimeSetupStatus("conflict", "现有 BepInEx 配置无法安全读取")
-        bridge_target = self._target(game_root, self.bridge.path)
-        if not bridge_target.exists():
-            return RuntimeSetupStatus("missing", "战斗 HUD Bridge 尚未安装")
-        if not self._matches(bridge_target, self.bridge):
-            return RuntimeSetupStatus("bridge_update", "战斗 HUD Bridge 需要更新")
-        if self.features is not None:
-            if not self._matches(self._target(game_root, self.features.path), self.features):
-                return RuntimeSetupStatus("features_update", "工具箱功能组件需要更新")
+            bridge_target = self._checked_target(game_root, self.bridge.path)
+            if not bridge_target.exists():
+                return RuntimeSetupStatus("missing", "战斗 HUD Bridge 尚未安装")
+            if not self._matches(bridge_target, self.bridge):
+                return RuntimeSetupStatus("bridge_update", "战斗 HUD Bridge 需要更新")
+            if self.features is not None:
+                feature_target = self._checked_target(game_root, self.features.path)
+                if not self._matches(feature_target, self.features):
+                    return RuntimeSetupStatus("features_update", "工具箱功能组件需要更新")
+        except RuntimeSetupConflict as exc:
+            return RuntimeSetupStatus("conflict", str(exc))
         return RuntimeSetupStatus("ready", "HUD / MOD 运行环境已就绪")
 
     def _bundle_file(self, spec: RuntimeFileSpec) -> Path:
@@ -353,16 +547,17 @@ class RuntimeSetupManager:
 
     @staticmethod
     def _checked_target(game_root: Path, relative: str) -> Path:
-        """Reject linked runtime paths before planning, backup or replacement."""
-        target = game_root.joinpath(*PurePosixPath(normalized_relative_path(relative)).parts)
+        """Reject linked runtime paths strictly below game_root before planning, backup or replacement."""
+        resolved_root = game_root.resolve()
+        target = resolved_root.joinpath(*PurePosixPath(normalized_relative_path(relative)).parts)
         for candidate in (target, *target.parents):
+            if candidate == resolved_root:
+                break
             if candidate.exists() or candidate.is_symlink():
                 attributes = getattr(candidate.lstat(), "st_file_attributes", 0)
                 if candidate.is_symlink() or attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
                     raise RuntimeSetupConflict(f"运行环境路径是链接，请先恢复普通目录：{relative}")
-            if candidate == game_root:
-                break
-        RuntimeSetupManager._target(game_root, relative)
+        RuntimeSetupManager._target(resolved_root, relative)
         return target
 
     def _check_game_stopped(self, game_exe: Path) -> None:
@@ -458,6 +653,8 @@ class RuntimeSetupManager:
         receipt["state"] = "prepared"
         self._write_atomic(receipt_path, json.dumps(receipt, ensure_ascii=False, indent=2).encode("utf-8"))
         self._check_game_stopped(game_exe)
+        receipt["state"] = "applying"
+        self._write_atomic(receipt_path, json.dumps(receipt, ensure_ascii=False, indent=2).encode("utf-8"))
         touched: list[str] = []
         try:
             for relative, content in changes.items():
@@ -490,7 +687,15 @@ class RuntimeSetupManager:
                             target.unlink()
                     else:
                         saved = backup / "original" / relative
-                        self._write_atomic(target, saved.read_bytes())
+                        if not saved.is_file() or saved.is_symlink():
+                            raise RuntimeSetupError("备份原文件缺失")
+                        saved_bytes = saved.read_bytes()
+                        if (
+                            len(saved_bytes) != originals[relative]["size_bytes"]
+                            or hashlib.sha256(saved_bytes).hexdigest().upper() != originals[relative]["sha256"]
+                        ):
+                            raise RuntimeSetupError("备份原文件校验失败")
+                        self._write_atomic(target, saved_bytes)
                         if file_sha256(target) != originals[relative]["sha256"]:
                             raise RuntimeSetupError("恢复文件回读失败")
                 except Exception as error:
@@ -517,75 +722,76 @@ class RuntimeSetupManager:
         )
         game_root = game_exe.parent
         contents = self._read_runtime_contents(archive_path)
-        if replace_existing:
-            return self._replace_runtime(game_exe, contents, bridge_source.read_bytes())
+        with RuntimeOperationLock(game_root):
+            if replace_existing:
+                return self._replace_runtime(game_exe, contents, bridge_source.read_bytes())
 
-        for spec in (*self.runtime_files, self.bridge, *((self.features,) if self.features is not None else ())):
-            self._checked_target(game_root, spec.path)
-        if self.generated_config is not None:
-            self._checked_target(game_root, self.generated_config[0])
+            for spec in (*self.runtime_files, self.bridge, *((self.features,) if self.features is not None else ())):
+                self._checked_target(game_root, spec.path)
+            if self.generated_config is not None:
+                self._checked_target(game_root, self.generated_config[0])
 
-        config_update: tuple[Path, str | None, str] | None = None
-        if self.generated_config is not None:
-            config = self._target(game_root, self.generated_config[0])
-            if config.exists():
-                try:
-                    current = config.read_text(encoding="utf-8-sig")
-                except (OSError, UnicodeError) as exception:
-                    raise RuntimeSetupConflict("现有 BepInEx 配置无法安全读取。") from exception
-                config_update = (config, current, disable_console(current))
-            else:
-                config_update = (config, None, self.generated_config[1])
-
-        config_relative = "BepInEx/config/BepInEx.cfg"
-        for spec in self.runtime_files:
-            if spec.path.casefold() == config_relative.casefold():
-                continue
-            target = self._target(game_root, spec.path)
-            if self._is_generated_unity_library(spec) and target.is_file():
-                continue
-            if target.exists() and not self._matches(target, spec):
-                raise RuntimeSetupConflict(f"现有 BepInEx 文件不同，未覆盖：{spec.path}")
-
-        self._check_game_stopped(game_exe)
-        for spec in self.runtime_files:
-            target = self._target(game_root, spec.path)
-            if spec.path.casefold() == config_relative.casefold():
-                if target.is_file():
+            config_update: tuple[Path, str | None, str] | None = None
+            if self.generated_config is not None:
+                config = self._target(game_root, self.generated_config[0])
+                if config.exists():
                     try:
-                        current = target.read_text(encoding="utf-8-sig")
+                        current = config.read_text(encoding="utf-8-sig")
                     except (OSError, UnicodeError) as exception:
                         raise RuntimeSetupConflict("现有 BepInEx 配置无法安全读取。") from exception
-                    updated = disable_console(current)
-                    if updated != current:
-                        self._backup(target, "BepInEx.cfg")
-                        self._write_atomic(target, updated.encode("utf-8"))
+                    config_update = (config, current, disable_console(current))
                 else:
+                    config_update = (config, None, self.generated_config[1])
+
+            config_relative = "BepInEx/config/BepInEx.cfg"
+            for spec in self.runtime_files:
+                if spec.path.casefold() == config_relative.casefold():
+                    continue
+                target = self._target(game_root, spec.path)
+                if self._is_generated_unity_library(spec) and target.is_file():
+                    continue
+                if target.exists() and not self._matches(target, spec):
+                    raise RuntimeSetupConflict(f"现有 BepInEx 文件不同，未覆盖：{spec.path}")
+
+            self._check_game_stopped(game_exe)
+            for spec in self.runtime_files:
+                target = self._target(game_root, spec.path)
+                if spec.path.casefold() == config_relative.casefold():
+                    if target.is_file():
+                        try:
+                            current = target.read_text(encoding="utf-8-sig")
+                        except (OSError, UnicodeError) as exception:
+                            raise RuntimeSetupConflict("现有 BepInEx 配置无法安全读取。") from exception
+                        updated = disable_console(current)
+                        if updated != current:
+                            self._backup(target, "BepInEx.cfg")
+                            self._write_atomic(target, updated.encode("utf-8"))
+                    else:
+                        self._write_atomic(target, contents[spec.path])
+                    continue
+                if not target.exists():
                     self._write_atomic(target, contents[spec.path])
-                continue
-            if not target.exists():
-                self._write_atomic(target, contents[spec.path])
 
-        if config_update is not None:
-            config, current, updated = config_update
-            if current != updated:
-                if current is not None:
-                    self._backup(config, "BepInEx.cfg")
-                self._write_atomic(config, updated.encode("utf-8"))
+            if config_update is not None:
+                config, current, updated = config_update
+                if current != updated:
+                    if current is not None:
+                        self._backup(config, "BepInEx.cfg")
+                    self._write_atomic(config, updated.encode("utf-8"))
 
-        bridge_target = self._target(game_root, self.bridge.path)
-        if bridge_target.exists() and not self._matches(bridge_target, self.bridge):
-            self._backup(bridge_target, "LC2CombatBridge.dll")
-        if not self._matches(bridge_target, self.bridge):
-            self._write_atomic(bridge_target, bridge_source.read_bytes())
-        if self.features is not None:
-            feature_target = self._target(game_root, self.features.path)
-            if feature_target.exists() and not self._matches(feature_target, self.features):
-                self._backup(feature_target, "LC2ToolboxFeatures.dll")
-            if not self._matches(feature_target, self.features):
-                self._write_atomic(feature_target, feature_source.read_bytes())
+            bridge_target = self._target(game_root, self.bridge.path)
+            if bridge_target.exists() and not self._matches(bridge_target, self.bridge):
+                self._backup(bridge_target, "LC2CombatBridge.dll")
+            if not self._matches(bridge_target, self.bridge):
+                self._write_atomic(bridge_target, bridge_source.read_bytes())
+            if self.features is not None:
+                feature_target = self._target(game_root, self.features.path)
+                if feature_target.exists() and not self._matches(feature_target, self.features):
+                    self._backup(feature_target, "LC2ToolboxFeatures.dll")
+                if not self._matches(feature_target, self.features):
+                    self._write_atomic(feature_target, feature_source.read_bytes())
 
-        result = self.status()
-        if not result.ready:
-            raise RuntimeSetupError(f"运行环境安装后未达到就绪状态：{result.detail}")
-        return result
+            result = self.status()
+            if not result.ready:
+                raise RuntimeSetupError(f"运行环境安装后未达到就绪状态：{result.detail}")
+            return result

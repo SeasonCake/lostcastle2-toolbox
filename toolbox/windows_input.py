@@ -10,7 +10,9 @@ from typing import Protocol
 
 INPUT_MOUSE = 0
 INPUT_KEYBOARD = 1
+KEYEVENTF_EXTENDEDKEY = 0x0001
 KEYEVENTF_KEYUP = 0x0002
+MAPVK_VK_TO_VSC = 0
 MOUSEEVENTF_LEFTDOWN = 0x0002
 MOUSEEVENTF_LEFTUP = 0x0004
 MOUSEEVENTF_RIGHTDOWN = 0x0008
@@ -63,11 +65,36 @@ VK_CODES = {
     "CAPS": 0x14,
     "ESC": 0x1B,
     "SPACE": 0x20,
+    "PGUP": 0x21,
+    "PGDN": 0x22,
+    "END": 0x23,
+    "HOME": 0x24,
     "INS": 0x2D,
+    "DEL": 0x2E,
     "LEFT": 0x25,
     "UP": 0x26,
     "RIGHT": 0x27,
     "DOWN": 0x28,
+}
+
+EXTENDED_KEYS = frozenset({
+    "INS",
+    "DEL",
+    "HOME",
+    "END",
+    "PGUP",
+    "PGDN",
+    "LEFT",
+    "UP",
+    "RIGHT",
+    "DOWN",
+})
+
+_KEY_ALIASES = {
+    "INSERT": "INS",
+    "DELETE": "DEL",
+    "PAGEUP": "PGUP",
+    "PAGEDOWN": "PGDN",
 }
 
 MOUSE_FLAGS = {
@@ -91,7 +118,7 @@ class HotkeyInputBackend(Protocol):
 
 def parse_hotkey_chord(value: str) -> tuple[str, ...]:
     normalized = re.sub(r"\s+", "", value).upper()
-    parts = tuple("INS" if part == "INSERT" else part for part in normalized.split("+"))
+    parts = tuple(_KEY_ALIASES.get(part, part) for part in normalized.split("+"))
     if not parts or any(not part for part in parts):
         raise WindowsInputError("MOD 面板快捷键为空或格式不正确。")
     modifiers = {"CTRL", "ALT", "SHIFT"}
@@ -166,10 +193,13 @@ class WindowsSendInputBackend:
             virtual_key = VK_CODES.get(key)
             if virtual_key is None:
                 raise WindowsInputError(f"不支持的按键：{key}")
-            flags = KEYEVENTF_KEYUP if key_up else 0
+            scan_code = int(self._user32.MapVirtualKeyW(virtual_key, MAPVK_VK_TO_VSC)) & 0xFF
+            flags = (KEYEVENTF_EXTENDEDKEY if key in EXTENDED_KEYS else 0) | (
+                KEYEVENTF_KEYUP if key_up else 0
+            )
             value = INPUT(
                 type=INPUT_KEYBOARD,
-                ki=KEYBDINPUT(wVk=virtual_key, dwFlags=flags),
+                ki=KEYBDINPUT(wVk=virtual_key, wScan=scan_code, dwFlags=flags),
             )
         sent = self._user32.SendInput(1, ctypes.byref(value), ctypes.sizeof(INPUT))
         if sent != 1:

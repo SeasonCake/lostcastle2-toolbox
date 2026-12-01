@@ -12,7 +12,8 @@
       "operation": {
         "kind": "external_trainer",
         "expected_filename": "LostCastle2SoulStoneTrainer v1.2.exe",
-        "bundled": false
+        "bundled": false,
+        "optional_addon_pack": true
       },
       "integrity_policy": {
         "version_note": "文件/标题 1.2；内嵌核心 v5.0；以 SHA-256 识别",

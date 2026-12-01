@@ -4,9 +4,14 @@ import argparse
 import ctypes
 from ctypes import wintypes
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import hashlib
+import inspect
 import json
+import math
 import queue
+import re
+import shutil
 import threading
 import os
 from pathlib import Path
@@ -39,7 +44,8 @@ from toolbox.combat_transport import (
 )
 from toolbox.macro_ui import MacroFeature
 from toolbox.mod_inspector import ModPackageInspector
-from toolbox.mod_manager import ModCatalog, ModManager
+from toolbox.mod_manager import ModCatalog, ModManager, ModManagerError
+from toolbox.runtime_doctor import RuntimeDoctor
 from toolbox.runtime_setup import (
     RuntimeSetupConflict,
     RuntimeSetupError,
@@ -49,6 +55,32 @@ from toolbox.runtime_setup import (
 from toolbox.game_features import GameFeatureService, DemoGameFeatureService
 from toolbox.user_mod_registry import UserModRegistry
 from toolbox.support_diagnostics import SupportDiagnostics
+from toolbox.ui_theme import (
+    ACCENT as UI_ACCENT,
+    ACCENT_HOVER as UI_ACCENT_HOVER,
+    ACCENT_SOFT as UI_ACCENT_SOFT,
+    ACCENT_SOFT_TEXT as UI_ACCENT_SOFT_TEXT,
+    ACCENT_TEXT as UI_ACCENT_TEXT,
+    BG as UI_BG,
+    BORDER as UI_BORDER,
+    BORDER_STRONG as UI_BORDER_STRONG,
+    MUTED as UI_MUTED,
+    RED as UI_RED,
+    SIDEBAR_HOVER as UI_SIDEBAR_HOVER,
+    SURFACE as UI_SURFACE,
+    SURFACE_ALT as UI_SURFACE_ALT,
+    TEXT as UI_TEXT,
+    configure_ttk_styles,
+    font_spec,
+    px as ui_px,
+)
+from toolbox.ui_widgets import (
+    ActionButton,
+    RoundedPanel,
+    StatusPill,
+    ToggleSwitch,
+    center_window_over,
+)
 from toolbox.windows_input import WindowsInputError, WindowsSendInputBackend, send_hotkey
 from toolbox.windows_windowing import (
     clamp_to_nearest_work_area,
@@ -65,7 +97,7 @@ from toolbox.windows_windowing import (
 
 
 APP_NAME = "失落城堡2工具箱"
-APP_VERSION = "1.9.1"
+APP_VERSION = "2.0.0"
 APP_USER_MODEL_ID = "SeasonCake.LostCastle2Toolbox"
 STEAM_APP_ID = "2445690"
 DEFAULT_GAME_EXE = Path(
@@ -127,7 +159,7 @@ def load_build_profile(
         else assets / "build_profiles" / "diagnostic" / "build_profile.json"
     )
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeError, ValueError) as error:
         raise BuildProfileError("构建配置缺失或无法读取。") from error
     if not isinstance(payload, dict) or payload.get("schema_version") != 1:
@@ -164,7 +196,7 @@ def validate_packaged_build_profile(
     if not is_packaged:
         return
     try:
-        manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+        manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeError, ValueError) as error:
         raise BuildProfileError("运行环境清单无法读取。") from error
     bridge = manifest.get("bridge") if isinstance(manifest, dict) else None
@@ -629,8 +661,8 @@ def overlay_height(layout: dict[str, tuple[int, int, int, int]], *, key_only: bo
     return max(WINDOW_HEIGHT, bottom + 72)
 
 
-user32 = ctypes.windll.user32
-kernel32 = ctypes.windll.kernel32
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 
 class XInputGamepad(ctypes.Structure):
@@ -689,10 +721,19 @@ def _load_xinput() -> Any | None:
 XINPUT = _load_xinput()
 
 
-def read_gamepad_state(index: int = 0) -> tuple[bool, dict[str, bool]]:
+def read_gamepad_state(index: int | None = None) -> tuple[bool, dict[str, bool]]:
+    empty = {key: False for key in GAMEPAD_LABELS}
+    if XINPUT is None:
+        return False, empty
+    slots = (index,) if index is not None else (0, 1, 2, 3)
     state = XInputState()
-    if XINPUT is None or XINPUT.XInputGetState(index, ctypes.byref(state)) != 0:
-        return False, {key: False for key in GAMEPAD_LABELS}
+    connected_slot = None
+    for slot in slots:
+        if XINPUT.XInputGetState(slot, ctypes.byref(state)) == 0:
+            connected_slot = slot
+            break
+    if connected_slot is None:
+        return False, empty
     gamepad = state.gamepad
     active = {
         key: bool(gamepad.buttons & mask)
@@ -794,6 +835,8 @@ user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
 user32.ShowWindow.restype = wintypes.BOOL
 user32.SetForegroundWindow.argtypes = (wintypes.HWND,)
 user32.SetForegroundWindow.restype = wintypes.BOOL
+user32.FindWindowW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
+user32.FindWindowW.restype = wintypes.HWND
 
 
 def enable_dpi_awareness() -> None:
@@ -858,6 +901,39 @@ def should_reassert_overlay_topmost(
     )
 
 
+DEFAULT_OVERLAY_HOTKEYS: dict[str, str] = {
+    "F8": "F8",
+    "F9": "F9",
+    "F10": "F10",
+    "F11": "F11",
+}
+
+
+def _quarantine_corrupt_settings(path: Path) -> Path | None:
+    try:
+        if not path.is_file() or path.is_symlink():
+            return None
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        target = path.with_name(f"{path.name}.corrupt.{stamp}.bak")
+        shutil.copy2(path, target)
+        return target
+    except OSError:
+        return None
+
+
+def _normalize_overlay_hotkeys(raw: object) -> dict[str, str]:
+    normalized = dict(DEFAULT_OVERLAY_HOTKEYS)
+    if not isinstance(raw, dict):
+        return normalized
+    for key_name in DEFAULT_OVERLAY_HOTKEYS:
+        if key_name not in raw:
+            continue
+        value = raw[key_name]
+        if isinstance(value, str) and len(value.strip()) <= 32:
+            normalized[key_name] = value.strip()
+    return normalized
+
+
 def load_settings(path: Path = CONFIG_FILE) -> dict[str, Any]:
     defaults: dict[str, Any] = {
         "x": None,
@@ -876,29 +952,57 @@ def load_settings(path: Path = CONFIG_FILE) -> dict[str, Any]:
         "always_on_top": True,
         "candidate_diagnostics_enabled": True,
         "game_path": str(DEFAULT_GAME_EXE),
+        "overlay_hotkeys": dict(DEFAULT_OVERLAY_HOTKEYS),
     }
     source_path = path
     loaded_data: dict[str, Any] = {}
     if path == CONFIG_FILE and not path.exists() and LEGACY_CONFIG_FILE.exists():
         source_path = LEGACY_CONFIG_FILE
-    try:
-        data = json.loads(source_path.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            loaded_data = data
-            defaults.update(data)
-            if "background_opacity" not in data and "opacity" in data:
-                defaults["background_opacity"] = data["opacity"]
-    except (OSError, ValueError, TypeError):
-        pass
+    if source_path.exists():
+        try:
+            data = json.loads(source_path.read_text(encoding="utf-8-sig"))
+            if isinstance(data, dict):
+                loaded_data = data
+                defaults.update(data)
+                if "background_opacity" not in data and "opacity" in data:
+                    defaults["background_opacity"] = data["opacity"]
+            elif source_path == path:
+                _quarantine_corrupt_settings(path)
+        except (OSError, UnicodeError, ValueError, TypeError):
+            if source_path == path:
+                _quarantine_corrupt_settings(path)
     defaults.pop("opacity", None)
 
+    def safe_int(raw_val: object, default: int) -> int:
+        if isinstance(raw_val, bool):
+            return default
+        if isinstance(raw_val, float) and not math.isfinite(raw_val):
+            return default
+        try:
+            return int(raw_val)
+        except (TypeError, ValueError, OverflowError):
+            return default
+
     try:
-        loaded_toolbox_profile = (
-            int(loaded_data.get("toolbox_width", 900)),
-            int(loaded_data.get("toolbox_height", 650)),
-            float(loaded_data.get("toolbox_ui_scale", 1.0)),
-        )
-    except (TypeError, ValueError):
+        raw_profile_w = loaded_data.get("toolbox_width", 900)
+        raw_profile_h = loaded_data.get("toolbox_height", 650)
+        raw_profile_s = loaded_data.get("toolbox_ui_scale", 1.0)
+        if (
+            isinstance(raw_profile_w, bool)
+            or isinstance(raw_profile_h, bool)
+            or isinstance(raw_profile_s, bool)
+            or (isinstance(raw_profile_w, float) and not math.isfinite(raw_profile_w))
+            or (isinstance(raw_profile_h, float) and not math.isfinite(raw_profile_h))
+        ):
+            loaded_toolbox_profile = None
+        else:
+            profile_scale = float(raw_profile_s)
+            loaded_toolbox_profile = (
+                (int(raw_profile_w), int(raw_profile_h), profile_scale)
+                if math.isfinite(profile_scale)
+                else None
+            )
+    except (TypeError, ValueError, OverflowError):
         loaded_toolbox_profile = None
     if loaded_toolbox_profile is not None and any(
         loaded_toolbox_profile[:2] == legacy[:2]
@@ -910,20 +1014,43 @@ def load_settings(path: Path = CONFIG_FILE) -> dict[str, Any]:
         defaults["toolbox_ui_scale"] = DEFAULT_TOOLBOX_UI_SCALE
 
     def bounded_float(key: str, default: float, minimum: float, maximum: float) -> float:
+        raw_val = defaults.get(key, default)
+        if isinstance(raw_val, bool):
+            return default
         try:
-            value = float(defaults.get(key, default))
-        except (TypeError, ValueError):
+            value = float(raw_val)
+        except (TypeError, ValueError, OverflowError):
             value = default
+        if not math.isfinite(value):
+            return default
         return min(maximum, max(minimum, value))
+
+    def valid_coord(raw_val: object, default: int | None) -> int | None:
+        if raw_val is None:
+            return default
+        if isinstance(raw_val, bool):
+            return default
+        if isinstance(raw_val, int):
+            return max(-32768, min(32768, raw_val))
+        if isinstance(raw_val, float) and math.isfinite(raw_val):
+            return max(-32768, min(32768, int(round(raw_val))))
+        return default
+
+    defaults["x"] = valid_coord(defaults.get("x"), None)
+    defaults["y"] = valid_coord(defaults.get("y", 90), 90)
+    if defaults["y"] is None:
+        defaults["y"] = 90
 
     defaults["background_opacity"] = bounded_float(
         "background_opacity", 0.88, 0.0, 1.0
     )
     selected: list[str] = []
-    for key in defaults.get("selected_keys", LOST_CASTLE_KEYS):
-        key_id = str(key).upper()
-        if key_id in KEY_DEFINITIONS and key_id not in selected:
-            selected.append(key_id)
+    raw_selected = defaults.get("selected_keys", LOST_CASTLE_KEYS)
+    if isinstance(raw_selected, (list, tuple)):
+        for key in raw_selected:
+            key_id = str(key).upper()
+            if key_id in KEY_DEFINITIONS and key_id not in selected:
+                selected.append(key_id)
     defaults["selected_keys"] = (selected or list(LOST_CASTLE_KEYS))[:MAX_DISPLAY_KEYS]
     input_display_mode = str(defaults.get("input_display_mode", "keyboard"))
     defaults["input_display_mode"] = (
@@ -934,22 +1061,47 @@ def load_settings(path: Path = CONFIG_FILE) -> dict[str, Any]:
         color_preset if color_preset in COLOR_PRESETS else DEFAULT_COLOR_PRESET
     )
     defaults["ui_scale"] = bounded_float("ui_scale", 1.0, 0.6, 1.8)
-    try:
-        toolbox_width = int(defaults.get("toolbox_width", DEFAULT_TOOLBOX_WIDTH))
-        toolbox_height = int(defaults.get("toolbox_height", DEFAULT_TOOLBOX_HEIGHT))
-    except (TypeError, ValueError):
-        toolbox_width, toolbox_height = DEFAULT_TOOLBOX_WIDTH, DEFAULT_TOOLBOX_HEIGHT
+    toolbox_width = safe_int(
+        defaults.get("toolbox_width", DEFAULT_TOOLBOX_WIDTH),
+        DEFAULT_TOOLBOX_WIDTH,
+    )
+    toolbox_height = safe_int(
+        defaults.get("toolbox_height", DEFAULT_TOOLBOX_HEIGHT),
+        DEFAULT_TOOLBOX_HEIGHT,
+    )
     defaults["toolbox_width"] = min(1400, max(780, toolbox_width))
     defaults["toolbox_height"] = min(1000, max(560, toolbox_height))
     defaults["toolbox_ui_scale"] = bounded_float(
         "toolbox_ui_scale", DEFAULT_TOOLBOX_UI_SCALE, 0.9, 1.8
     )
     defaults["hud_ui_scale"] = bounded_float("hud_ui_scale", 1.0, 0.85, 1.25)
-    defaults["show_background"] = bool(defaults.get("show_background", True))
-    defaults["key_only"] = bool(defaults.get("key_only", False))
-    defaults["candidate_diagnostics_enabled"] = bool(
-        defaults.get("candidate_diagnostics_enabled", True)
+    defaults["show_background"] = (
+        defaults["show_background"]
+        if isinstance(defaults.get("show_background"), bool)
+        else True
     )
+    defaults["key_only"] = (
+        defaults["key_only"]
+        if isinstance(defaults.get("key_only"), bool)
+        else False
+    )
+    defaults["always_on_top"] = (
+        defaults["always_on_top"]
+        if isinstance(defaults.get("always_on_top"), bool)
+        else True
+    )
+    defaults["candidate_diagnostics_enabled"] = (
+        defaults["candidate_diagnostics_enabled"]
+        if isinstance(defaults.get("candidate_diagnostics_enabled"), bool)
+        else True
+    )
+    raw_game_path = defaults.get("game_path")
+    defaults["game_path"] = (
+        raw_game_path
+        if isinstance(raw_game_path, str) and raw_game_path.strip()
+        else str(DEFAULT_GAME_EXE)
+    )
+    defaults["overlay_hotkeys"] = _normalize_overlay_hotkeys(defaults.get("overlay_hotkeys"))
     return defaults
 
 
@@ -1293,6 +1445,89 @@ def save_settings(settings: dict[str, Any], path: Path = CONFIG_FILE) -> None:
     temp_path.replace(path)
 
 
+def steam_root_path() -> Path | None:
+    reg_entries = (
+        (winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Valve\Steam", "InstallPath"),
+    )
+    for hive, key_name, value_name in reg_entries:
+        try:
+            with winreg.OpenKey(hive, key_name) as key:
+                value, _ = winreg.QueryValueEx(key, value_name)
+                if isinstance(value, str) and value.strip():
+                    candidate = Path(value.strip())
+                    if candidate.is_dir():
+                        return candidate
+        except OSError:
+            continue
+    return None
+
+
+def parse_steam_library_folders(vdf_path: Path) -> list[Path]:
+    """Parse Steam steamapps/libraryfolders.vdf and return unique library roots."""
+    libraries: list[Path] = []
+    seen: set[str] = set()
+    try:
+        text = vdf_path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError):
+        return libraries
+    for match in re.finditer(r'"path"\s+"([^"]+)"', text, re.IGNORECASE):
+        raw_path = match.group(1).replace("\\\\", "\\").strip()
+        if not raw_path:
+            continue
+        folded = raw_path.casefold()
+        if folded not in seen:
+            seen.add(folded)
+            libraries.append(Path(raw_path))
+    return libraries
+
+
+def _install_dir_from_appmanifest(acf_path: Path) -> str:
+    try:
+        text = acf_path.read_text(encoding="utf-8-sig")
+        match = re.search(r'"installdir"\s+"([^"]+)"', text, re.IGNORECASE)
+        if match and match.group(1).strip():
+            return match.group(1).strip()
+    except (OSError, UnicodeError):
+        pass
+    return "Lost Castle 2"
+
+
+def steam_library_game_dirs(steam_root: Path | None = None) -> list[Path]:
+    """Discover Lost Castle 2 install directories via Steam libraryfolders.vdf + appmanifest_2445690.acf."""
+    root = steam_root if steam_root is not None else steam_root_path()
+    if root is None:
+        return []
+    library_roots: list[Path] = [root]
+    vdf = root / "steamapps" / "libraryfolders.vdf"
+    if vdf.is_file():
+        for lib in parse_steam_library_folders(vdf):
+            if str(lib).casefold() not in {str(item).casefold() for item in library_roots}:
+                library_roots.append(lib)
+    found: list[Path] = []
+    seen: set[str] = set()
+    for lib in library_roots:
+        steamapps = lib / "steamapps"
+        acf = steamapps / f"appmanifest_{STEAM_APP_ID}.acf"
+        if acf.is_file():
+            install_dir = _install_dir_from_appmanifest(acf)
+            game_dir = steamapps / "common" / install_dir
+            if (game_dir / "LostCastle2.exe").is_file():
+                folded = str(game_dir).casefold()
+                if folded not in seen:
+                    seen.add(folded)
+                    found.append(game_dir)
+        else:
+            fallback = steamapps / "common" / "Lost Castle 2"
+            if (fallback / "LostCastle2.exe").is_file():
+                folded = str(fallback).casefold()
+                if folded not in seen:
+                    seen.add(folded)
+                    found.append(fallback)
+    return found
+
+
 def steam_install_location() -> Path | None:
     uninstall_keys = (
         rf"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App {STEAM_APP_ID}",
@@ -1303,17 +1538,24 @@ def steam_install_location() -> Path | None:
             try:
                 with winreg.OpenKey(hive, key_name) as key:
                     value, _ = winreg.QueryValueEx(key, "InstallLocation")
-                    if value:
-                        return Path(value)
+                    if isinstance(value, str) and value.strip():
+                        candidate = Path(value.strip())
+                        if (candidate / "LostCastle2.exe").is_file():
+                            return candidate
             except OSError:
                 continue
+    library_dirs = steam_library_game_dirs()
+    if library_dirs:
+        return library_dirs[0]
     return None
 
 
 def resolve_game_exe(configured_path: str | os.PathLike[str] | None) -> Path | None:
     candidates: list[Path] = []
-    if configured_path:
-        candidates.append(Path(configured_path))
+    if isinstance(configured_path, (str, os.PathLike)):
+        text = os.fspath(configured_path).strip()
+        if text:
+            candidates.append(Path(text))
     candidates.append(DEFAULT_GAME_EXE)
     install_location = steam_install_location()
     if install_location:
@@ -1450,8 +1692,70 @@ def focus_process_window(process_id: int) -> bool:
     return True
 
 
+MODIFIER_VIRTUAL_KEYS = {
+    "CTRL": 0x11,
+    "ALT": 0x12,
+    "SHIFT": 0x10,
+}
+
+
+def parse_overlay_hotkey(spec: str | None) -> tuple[frozenset[str], int] | None:
+    """Parse an overlay hotkey spec like 'F8' or 'Ctrl+Alt+F8' into (modifiers, vk_code)."""
+    if not isinstance(spec, str):
+        return None
+    cleaned = re.sub(r"\s+", "", spec).upper()
+    if not cleaned:
+        return None
+    parts = cleaned.split("+")
+    modifiers: set[str] = set()
+    for part in parts[:-1]:
+        if part not in MODIFIER_VIRTUAL_KEYS:
+            return None
+        modifiers.add(part)
+    main_key = parts[-1]
+    if main_key in MODIFIER_VIRTUAL_KEYS:
+        return None
+    if main_key in HOTKEY_VIRTUAL_KEYS:
+        return frozenset(modifiers), HOTKEY_VIRTUAL_KEYS[main_key]
+    if main_key in KEY_DEFINITIONS:
+        return frozenset(modifiers), KEY_DEFINITIONS[main_key][1]
+    return None
+
+
+def should_poll_overlay_hotkey(
+    name: str,
+    *,
+    overlay_visible: bool,
+    hotkey_spec: str | None = None,
+) -> bool:
+    """Block bare F8-F11 global polling while overlay is hidden so community MODs aren't hijacked."""
+    spec = DEFAULT_OVERLAY_HOTKEYS.get(name, name) if hotkey_spec is None else hotkey_spec
+    parsed = parse_overlay_hotkey(spec)
+    if parsed is None:
+        return False
+    modifiers, _vk = parsed
+    if overlay_visible:
+        return True
+    # Only chorded hotkeys (with modifier) may trigger while overlay is hidden.
+    return bool(modifiers)
+
+
 def is_key_down(vk_code: int) -> bool:
     return bool(user32.GetAsyncKeyState(vk_code) & 0x8000)
+
+
+def is_overlay_hotkey_active(spec: str | None) -> bool:
+    parsed = parse_overlay_hotkey(spec)
+    if parsed is None:
+        return False
+    required_modifiers, vk_code = parsed
+    if not is_key_down(vk_code):
+        return False
+    for mod_name, mod_vk in MODIFIER_VIRTUAL_KEYS.items():
+        pressed = is_key_down(mod_vk)
+        if (mod_name in required_modifiers) != pressed:
+            return False
+    return True
 
 
 def initial_hotkey_state() -> dict[str, bool]:
@@ -1569,6 +1873,8 @@ class KeyViewApp:
         self.macro_feature = macro_feature or MacroFeature(root, CONFIG_DIR)
         self._on_request_close = on_request_close
         self.before_game_launch: Any | None = None
+        self.runtime_doctor: RuntimeDoctor | None = None
+        self.startup_warnings: list[str] = []
 
         root.title(os.environ.get("KEYVIEW_WINDOW_TITLE", APP_NAME))
         root.overrideredirect(True)
@@ -2276,10 +2582,7 @@ class KeyViewApp:
                     fill="#7DDC9B" if (gamepad_connected or self.demo) else self.MUTED,
                 )
 
-        self._poll_hotkey("F8", 0x77, self.toggle_visible)
-        self._poll_hotkey("F9", 0x78, self.toggle_click_through)
-        self._poll_hotkey("F10", 0x79, self.open_settings)
-        self._poll_hotkey("F11", 0x7A, self.toggle_clean_mode)
+        self._poll_overlay_hotkeys()
 
         if now - self.last_process_check >= 1.5:
             self.last_process_check = now
@@ -2310,7 +2613,32 @@ class KeyViewApp:
                 self._ensure_layer_order()
         self.root.after(16, self._tick)
 
+    def _poll_overlay_hotkeys(self) -> None:
+        raw_map = getattr(self, "settings", {}).get("overlay_hotkeys")
+        hotkeys = _normalize_overlay_hotkeys(raw_map)
+        bindings = (
+            ("F8", self.toggle_visible),
+            ("F9", self.toggle_click_through),
+            ("F10", self.open_settings),
+            ("F11", self.toggle_clean_mode),
+        )
+        for name, command in bindings:
+            spec = hotkeys.get(name, "")
+            if not should_poll_overlay_hotkey(
+                name, overlay_visible=bool(self.visible), hotkey_spec=spec
+            ):
+                # Keep edge state synced without firing commands when overlay is hidden.
+                self.hotkey_state[name] = False
+                continue
+            active = is_overlay_hotkey_active(spec)
+            if active and not self.hotkey_state.get(name, False):
+                command()
+            self.hotkey_state[name] = active
+
     def _poll_hotkey(self, name: str, vk_code: int, command: Any) -> None:
+        if not self.visible:
+            self.hotkey_state[name] = False
+            return
         active = is_key_down(vk_code)
         if active and not self.hotkey_state[name]:
             command()
@@ -2325,6 +2653,31 @@ class KeyViewApp:
             self.canvas.itemconfigure(label, text="▶  启动游戏", fill="#FFE28A")
             self.canvas.itemconfigure(self.running_text, text="● 就绪", fill="#7DDC9B")
 
+    @staticmethod
+    def _should_use_steam_launch(game_exe: Path | None) -> bool:
+        if game_exe is None:
+            return True
+        resolved_exe = game_exe.resolve()
+        steam_loc = steam_install_location()
+        if steam_loc is not None:
+            try:
+                if resolved_exe.parent == steam_loc.resolve():
+                    return True
+            except OSError:
+                pass
+        try:
+            if DEFAULT_GAME_EXE.is_file() and resolved_exe == DEFAULT_GAME_EXE.resolve():
+                return True
+        except OSError:
+            pass
+        for lib_dir in steam_library_game_dirs():
+            try:
+                if resolved_exe.parent == lib_dir.resolve():
+                    return True
+            except OSError:
+                continue
+        return False
+
     def launch_game(self) -> None:
         self._record_support_event("game_launch_requested")
         if self.game_process_id and focus_process_window(self.game_process_id):
@@ -2333,13 +2686,14 @@ class KeyViewApp:
         if self.before_game_launch is not None and not self.before_game_launch():
             return
         game_exe = resolve_game_exe(self.settings.get("game_path"))
-        try:
-            os.startfile(f"steam://rungameid/{STEAM_APP_ID}")
-            self._record_support_event("game_launch_dispatched", method="steam")
-            self.canvas.itemconfigure(self.running_text, text="● 正在启动", fill="#FFD66B")
-            return
-        except OSError:
-            pass
+        if self._should_use_steam_launch(game_exe):
+            try:
+                os.startfile(f"steam://rungameid/{STEAM_APP_ID}")
+                self._record_support_event("game_launch_dispatched", method="steam")
+                self.canvas.itemconfigure(self.running_text, text="● 正在启动", fill="#FFD66B")
+                return
+            except OSError:
+                pass
         if game_exe:
             try:
                 subprocess.Popen([str(game_exe)], cwd=str(game_exe.parent))
@@ -2395,23 +2749,19 @@ class KeyViewApp:
         command: Any,
         *,
         accent: bool = False,
-        width: int = 10,
+        width: int = 0,
+        dpi: int | None = None,
+        compact: bool = False,
     ) -> tk.Button:
-        return tk.Button(
+        resolved_dpi = dpi if dpi is not None else window_dpi(parent)
+        return ActionButton(
             parent,
-            text=text,
-            command=command,
-            bg="#3A3018" if accent else "#20252D",
-            fg="#FFE28A" if accent else self.TEXT,
-            activebackground="#514322" if accent else "#2C333E",
-            activeforeground=self.TEXT,
-            relief="flat",
-            bd=0,
-            padx=10,
-            pady=6,
+            text,
+            command,
+            variant="primary" if accent else "secondary",
+            compact=compact,
+            dpi=resolved_dpi,
             width=width,
-            cursor="hand2",
-            font=("Microsoft YaHei UI", 9, "bold"),
         )
 
     def _settings_checkbutton(
@@ -2420,24 +2770,30 @@ class KeyViewApp:
         text: str,
         variable: tk.BooleanVar,
         command: Any,
-    ) -> tk.Checkbutton:
-        return tk.Checkbutton(
-            parent,
-            text=text,
+        *,
+        dpi: int | None = None,
+    ) -> tk.Frame:
+        resolved_dpi = dpi if dpi is not None else window_dpi(parent)
+        row = tk.Frame(parent, bg=UI_SURFACE)
+        switch = ToggleSwitch(
+            row,
             variable=variable,
-            command=command,
-            bg="#171B21",
-            fg=self.TEXT,
-            activebackground="#171B21",
-            activeforeground=self.TEXT,
-            selectcolor="#3A3018",
-            highlightthickness=0,
-            bd=0,
-            padx=2,
-            pady=4,
-            font=("Microsoft YaHei UI", 10),
-            cursor="hand2",
+            command=lambda _val: command(),
+            dpi=resolved_dpi,
         )
+        switch.pack(side="left", padx=(0, ui_px(8, resolved_dpi)))
+        label = tk.Label(
+            row,
+            text=text,
+            bg=UI_SURFACE,
+            fg=UI_TEXT,
+            anchor="w",
+            cursor="hand2",
+            font=font_spec("body", dpi=resolved_dpi),
+        )
+        label.pack(side="left", fill="x", expand=True)
+        label.bind("<Button-1>", lambda _e: switch.toggle())
+        return row
 
     def open_settings(self) -> None:
         if not self.is_visible_on_desktop():
@@ -2453,44 +2809,57 @@ class KeyViewApp:
 
         window = tk.Toplevel(self.root)
         self.settings_window = window
+        dpi = window_dpi(self.root)
+        self._settings_dpi = dpi
+        configure_ttk_styles(window, dpi=dpi)
         window.title(os.environ.get("KEYVIEW_SETTINGS_TITLE", "按键显示设置"))
         window.overrideredirect(True)
-        window.configure(bg=self.PANEL_OUTLINE)
+        window.configure(bg=UI_BORDER_STRONG)
         window.attributes("-topmost", True)
         try:
             window.attributes("-toolwindow", True)
         except tk.TclError:
             pass
-        width = min(730, window.winfo_screenwidth() - 40)
-        height = min(900, window.winfo_screenheight() - 40)
-        x = max(20, (window.winfo_screenwidth() - width) // 2)
-        y = max(20, (window.winfo_screenheight() - height) // 2)
-        window.geometry(f"{width}x{height}+{x}+{y}")
+        width = min(ui_px(760, dpi), window.winfo_screenwidth() - 40)
+        height = min(ui_px(780, dpi), window.winfo_screenheight() - 60)
+        center_window_over(window, self.root, width, height)
 
-        shell = tk.Frame(window, bg="#11151A", padx=18, pady=14)
+        shell = tk.Frame(window, bg=UI_BG)
         shell.pack(fill="both", expand=True, padx=1, pady=1)
-        header = tk.Frame(shell, bg="#11151A", height=48)
+
+        # Warm-studio draggable header
+        header = tk.Frame(
+            shell,
+            bg=UI_SURFACE,
+            padx=ui_px(18, dpi),
+            pady=ui_px(11, dpi),
+        )
         header.pack(fill="x")
         title = tk.Label(
             header,
-            text="显示设置",
-            bg="#11151A",
-            fg=self.TEXT,
-            font=("Microsoft YaHei UI", 17, "bold"),
+            text="按键显示设置",
+            bg=UI_SURFACE,
+            fg=UI_TEXT,
+            font=font_spec("page_title", dpi=dpi),
         )
         title.pack(side="left")
-        subtitle = tk.Label(
+        subtitle = StatusPill(
             header,
-            text=f"  KEY VIEW  ·  v{APP_VERSION}",
-            bg="#11151A",
-            fg=self.MUTED,
-            font=("Segoe UI", 9, "bold"),
+            f"KEY VIEW · v{APP_VERSION}",
+            kind="accent",
+            dpi=dpi,
         )
-        subtitle.pack(side="left", pady=(7, 0))
-        close_button = self._settings_control_button(
-            header, "×", self._close_settings, width=2
+        subtitle.pack(side="left", padx=(ui_px(10, dpi), 0))
+        close_button = ActionButton(
+            header,
+            "×",
+            self._close_settings,
+            variant="subtle",
+            compact=True,
+            dpi=dpi,
         )
         close_button.pack(side="right")
+        tk.Frame(shell, bg=UI_BORDER, height=1).pack(fill="x")
 
         drag_state: dict[str, tuple[int, int, int, int] | None] = {"origin": None}
 
@@ -2507,50 +2876,63 @@ class KeyViewApp:
             if origin is None:
                 return
             start_x, start_y, window_x, window_y = origin
-            window.geometry(
-                f"+{window_x + event.x_root - start_x}+{window_y + event.y_root - start_y}"
-            )
+            next_x = window_x + event.x_root - start_x
+            next_y = window_y + event.y_root - start_y
+            move_tk_window_no_activate(window, next_x, next_y)
 
         for widget in (header, title, subtitle):
             widget.bind("<ButtonPress-1>", begin_drag)
             widget.bind("<B1-Motion>", drag)
 
-        body_host = tk.Frame(shell, bg="#11151A")
-        body_host.pack(fill="both", expand=True, pady=(10, 0))
+        # Pinned footer reserved before expanding scroll body
+        tk.Frame(shell, bg=UI_BORDER, height=1).pack(side="bottom", fill="x")
+        footer = tk.Frame(
+            shell,
+            bg=UI_SURFACE,
+            padx=ui_px(18, dpi),
+            pady=ui_px(10, dpi),
+        )
+        footer.pack(side="bottom", fill="x")
+        self.settings_status = tk.Label(
+            footer,
+            text="F8/F9/F10/F11 为悬浮窗快捷键，不占用按键显示列表。",
+            bg=UI_SURFACE,
+            fg=UI_MUTED,
+            anchor="w",
+            font=font_spec("caption", dpi=dpi),
+        )
+        self.settings_status.pack(side="left", fill="x", expand=True, padx=(0, ui_px(10, dpi)))
+        self._settings_control_button(
+            footer, "完成", self._close_settings, accent=True, dpi=dpi, compact=True
+        ).pack(side="right")
+        self._settings_control_button(
+            footer, "宏设置", self.macro_feature.open_window, dpi=dpi, compact=True
+        ).pack(side="right", padx=(0, ui_px(8, dpi)))
+
+        body_host = tk.Frame(
+            shell,
+            bg=UI_BG,
+            padx=ui_px(16, dpi),
+            pady=ui_px(10, dpi),
+        )
+        body_host.pack(fill="both", expand=True)
         body_canvas = tk.Canvas(
             body_host,
-            bg="#11151A",
+            bg=UI_BG,
             highlightthickness=0,
             bd=0,
             yscrollincrement=24,
-        )
-        scrollbar_style = ttk.Style(window)
-        scrollbar_style.theme_use("clam")
-        scrollbar_style.configure(
-            "KeyView.Vertical.TScrollbar",
-            troughcolor="#11151A",
-            background="#343C47",
-            bordercolor="#11151A",
-            lightcolor="#343C47",
-            darkcolor="#343C47",
-            arrowcolor="#AAB4C2",
-            gripcount=0,
-            arrowsize=10,
-        )
-        scrollbar_style.map(
-            "KeyView.Vertical.TScrollbar",
-            background=[("active", "#4A5563"), ("pressed", "#596575")],
         )
         body_scrollbar = ttk.Scrollbar(
             body_host,
             orient="vertical",
             command=body_canvas.yview,
-            style="KeyView.Vertical.TScrollbar",
+            style="Toolbox.Vertical.TScrollbar",
         )
         body_canvas.configure(yscrollcommand=body_scrollbar.set)
-        body_scrollbar.pack(side="right", fill="y", padx=(8, 0))
+        body_scrollbar.pack(side="right", fill="y", padx=(ui_px(6, dpi), 0))
         body_canvas.pack(side="left", fill="both", expand=True)
-        body = tk.Frame(body_canvas, bg="#11151A")
+        body = tk.Frame(body_canvas, bg=UI_BG)
         body_window = body_canvas.create_window(0, 0, anchor="nw", window=body)
 
         def sync_body_scrollregion(_event: tk.Event[Any] | None = None) -> None:
@@ -2568,15 +2950,26 @@ class KeyViewApp:
         body_canvas.bind("<Configure>", fit_body_width)
         window.bind("<MouseWheel>", scroll_body)
 
-        appearance = tk.Frame(body, bg="#171B21", padx=14, pady=10)
-        appearance.pack(fill="x", pady=(10, 10))
+        # Card 1: Appearance & Window (clean 2x2 ToggleSwitch grid + warm sliders)
+        appearance_panel = RoundedPanel(
+            body,
+            fill=UI_SURFACE,
+            outline=UI_BORDER,
+            radius=ui_px(12, dpi),
+            height=None,
+            content_padx=ui_px(14, dpi),
+            content_pady=ui_px(11, dpi),
+        )
+        appearance_panel.pack(fill="x", pady=(0, ui_px(10, dpi)))
+        appearance = appearance_panel.content
         tk.Label(
             appearance,
             text="外观与窗口",
-            bg="#171B21",
-            fg="#FFE28A",
-            font=("Microsoft YaHei UI", 11, "bold"),
-        ).grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 5))
+            bg=UI_SURFACE,
+            fg=UI_ACCENT_SOFT_TEXT,
+            anchor="w",
+            font=font_spec("section", dpi=dpi),
+        ).pack(fill="x", pady=(0, ui_px(8, dpi)))
 
         self.settings_vars = {
             "show_background": tk.BooleanVar(value=self.show_background),
@@ -2586,38 +2979,55 @@ class KeyViewApp:
             "background_opacity": tk.DoubleVar(value=round(self.background_opacity * 100)),
             "ui_scale": tk.DoubleVar(value=round(self.ui_scale * 100)),
         }
+        checks_grid = tk.Frame(appearance, bg=UI_SURFACE)
+        checks_grid.pack(fill="x", pady=(0, ui_px(8, dpi)))
+        checks_grid.columnconfigure(0, weight=1, uniform="kv_chk")
+        checks_grid.columnconfigure(1, weight=1, uniform="kv_chk")
         checks = (
             ("显示背景", "show_background"),
             ("纯净模式", "key_only"),
             ("始终置顶", "always_on_top"),
             ("鼠标穿透", "click_through"),
         )
-        for column, (text, key) in enumerate(checks):
+        for idx, (text, key) in enumerate(checks):
             self._settings_checkbutton(
-                appearance,
+                checks_grid,
                 text,
                 self.settings_vars[key],  # type: ignore[arg-type]
                 self._apply_appearance_settings,
-            ).grid(row=1, column=column, sticky="w", padx=(0, 18))
+                dpi=dpi,
+            ).grid(
+                row=idx // 2,
+                column=idx % 2,
+                sticky="ew",
+                padx=(0, ui_px(14, dpi)) if idx % 2 == 0 else (0, 0),
+                pady=ui_px(4, dpi),
+            )
+
+        sliders = tk.Frame(appearance, bg=UI_SURFACE)
+        sliders.pack(fill="x")
+        sliders.columnconfigure(0, weight=1)
+        sliders.columnconfigure(1, weight=0)
 
         tk.Label(
-            appearance,
+            sliders,
             text="背景透明度",
-            bg="#171B21",
-            fg=self.TEXT,
-            font=("Microsoft YaHei UI", 10),
-        ).grid(row=2, column=0, sticky="w", pady=(9, 0))
+            bg=UI_SURFACE,
+            fg=UI_TEXT,
+            anchor="w",
+            font=font_spec("body", dpi=dpi),
+        ).grid(row=0, column=0, sticky="w", pady=(ui_px(4, dpi), 0))
         self.background_opacity_value = tk.Label(
-            appearance,
+            sliders,
             text=f"{round(self.background_opacity * 100)}%",
-            bg="#171B21",
-            fg="#FFE28A",
-            font=("Segoe UI", 10, "bold"),
-            width=5,
+            bg=UI_SURFACE,
+            fg=UI_ACCENT,
+            anchor="e",
+            font=font_spec("metric_sm", dpi=dpi),
         )
-        self.background_opacity_value.grid(row=2, column=3, sticky="e", pady=(9, 0))
-        opacity_scale = tk.Scale(
-            appearance,
+        self.background_opacity_value.grid(row=0, column=1, sticky="e", pady=(ui_px(4, dpi), 0))
+        tk.Scale(
+            sliders,
             from_=0,
             to=100,
             orient="horizontal",
@@ -2625,33 +3035,34 @@ class KeyViewApp:
             resolution=1,
             variable=self.settings_vars["background_opacity"],
             command=self._on_background_opacity_change,
-            bg="#171B21",
-            fg=self.TEXT,
-            troughcolor="#2C333D",
-            activebackground=self.ACTIVE,
+            bg=UI_SURFACE,
+            fg=UI_TEXT,
+            troughcolor=UI_BORDER,
+            activebackground=UI_ACCENT,
             highlightthickness=0,
             bd=0,
-            sliderlength=18,
-        )
-        opacity_scale.grid(row=3, column=0, columnspan=4, sticky="ew", pady=(0, 3))
+            sliderlength=ui_px(18, dpi),
+        ).grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, ui_px(4, dpi)))
+
         tk.Label(
-            appearance,
+            sliders,
             text="界面缩放",
-            bg="#171B21",
-            fg=self.TEXT,
-            font=("Microsoft YaHei UI", 10),
-        ).grid(row=4, column=0, sticky="w", pady=(7, 0))
+            bg=UI_SURFACE,
+            fg=UI_TEXT,
+            anchor="w",
+            font=font_spec("body", dpi=dpi),
+        ).grid(row=2, column=0, sticky="w", pady=(ui_px(4, dpi), 0))
         self.ui_scale_value = tk.Label(
-            appearance,
+            sliders,
             text=f"{round(self.ui_scale * 100)}%",
-            bg="#171B21",
-            fg="#FFE28A",
-            font=("Segoe UI", 10, "bold"),
-            width=5,
+            bg=UI_SURFACE,
+            fg=UI_ACCENT,
+            anchor="e",
+            font=font_spec("metric_sm", dpi=dpi),
         )
-        self.ui_scale_value.grid(row=4, column=3, sticky="e", pady=(7, 0))
-        scale_slider = tk.Scale(
-            appearance,
+        self.ui_scale_value.grid(row=2, column=1, sticky="e", pady=(ui_px(4, dpi), 0))
+        tk.Scale(
+            sliders,
             from_=60,
             to=180,
             orient="horizontal",
@@ -2659,43 +3070,53 @@ class KeyViewApp:
             resolution=5,
             variable=self.settings_vars["ui_scale"],
             command=self._on_ui_scale_change,
-            bg="#171B21",
-            fg=self.TEXT,
-            troughcolor="#2C333D",
-            activebackground=self.ACTIVE,
+            bg=UI_SURFACE,
+            fg=UI_TEXT,
+            troughcolor=UI_BORDER,
+            activebackground=UI_ACCENT,
             highlightthickness=0,
             bd=0,
-            sliderlength=18,
-        )
-        scale_slider.grid(row=5, column=0, columnspan=4, sticky="ew", pady=(0, 3))
-        appearance.grid_columnconfigure(2, weight=1)
+            sliderlength=ui_px(18, dpi),
+        ).grid(row=3, column=0, columnspan=2, sticky="ew", pady=(0, ui_px(4, dpi)))
+
         tk.Label(
             appearance,
-            text="背景可完全透明；纯净模式只隐藏控件，不改变穿透（F11 返回，F9 穿透）。",
-            bg="#171B21",
-            fg=self.MUTED,
-            font=("Microsoft YaHei UI", 8),
-        ).grid(row=6, column=0, columnspan=4, sticky="w")
+            text="背景可完全透明；纯净模式仅隐藏控件，不改变穿透（F11 返回，F9 穿透）。",
+            bg=UI_SURFACE,
+            fg=UI_MUTED,
+            anchor="w",
+            font=font_spec("caption", dpi=dpi),
+        ).pack(fill="x", pady=(ui_px(2, dpi), 0))
 
-        theme_panel = tk.Frame(body, bg="#171B21", padx=14, pady=9)
-        theme_panel.pack(fill="x", pady=(0, 10))
-        theme_header = tk.Frame(theme_panel, bg="#171B21")
-        theme_header.pack(fill="x", pady=(0, 6))
+        # Card 2: Key Color Presets
+        theme_panel_wrap = RoundedPanel(
+            body,
+            fill=UI_SURFACE,
+            outline=UI_BORDER,
+            radius=ui_px(12, dpi),
+            height=None,
+            content_padx=ui_px(14, dpi),
+            content_pady=ui_px(11, dpi),
+        )
+        theme_panel_wrap.pack(fill="x", pady=(0, ui_px(10, dpi)))
+        theme_panel = theme_panel_wrap.content
+        theme_header = tk.Frame(theme_panel, bg=UI_SURFACE)
+        theme_header.pack(fill="x", pady=(0, ui_px(8, dpi)))
         tk.Label(
             theme_header,
             text="按键配色",
-            bg="#171B21",
-            fg="#FFE28A",
-            font=("Microsoft YaHei UI", 11, "bold"),
+            bg=UI_SURFACE,
+            fg=UI_ACCENT_SOFT_TEXT,
+            font=font_spec("section", dpi=dpi),
         ).pack(side="left")
         tk.Label(
             theme_header,
-            text="预设会同时调整按键、按下高亮和背景色",
-            bg="#171B21",
-            fg=self.MUTED,
-            font=("Microsoft YaHei UI", 8),
+            text="预设会同步调整按键、按下高亮与背景色",
+            bg=UI_SURFACE,
+            fg=UI_MUTED,
+            font=font_spec("caption", dpi=dpi),
         ).pack(side="right")
-        theme_buttons = tk.Frame(theme_panel, bg="#171B21")
+        theme_buttons = tk.Frame(theme_panel, bg=UI_SURFACE)
         theme_buttons.pack(fill="x")
         self.theme_buttons.clear()
         for index, (preset_id, theme) in enumerate(COLOR_PRESETS.items()):
@@ -2709,77 +3130,102 @@ class KeyViewApp:
                 activeforeground=theme["active_text"],
                 relief="flat",
                 bd=0,
-                padx=8,
-                pady=5,
-                width=8,
+                highlightthickness=2,
+                highlightbackground=UI_BORDER,
+                padx=ui_px(8, dpi),
+                pady=ui_px(5, dpi),
                 cursor="hand2",
-                font=("Microsoft YaHei UI", 9, "bold"),
+                font=font_spec("caption_bold", dpi=dpi),
             )
             button.grid(
                 row=index // 4,
                 column=index % 4,
                 sticky="ew",
-                padx=(0 if index % 4 == 0 else 5, 0),
-                pady=(0 if index < 4 else 5, 0),
+                padx=(0 if index % 4 == 0 else ui_px(6, dpi), 0),
+                pady=(0 if index < 4 else ui_px(6, dpi), 0),
             )
             self.theme_buttons[preset_id] = button
-        self._settings_control_button(
-            theme_buttons, "随机抽取", self._randomize_color_preset, width=8
-        ).grid(row=1, column=3, sticky="ew", padx=(5, 0), pady=(5, 0))
+        ActionButton(
+            theme_buttons,
+            "随机抽取",
+            self._randomize_color_preset,
+            variant="soft",
+            compact=True,
+            dpi=dpi,
+        ).grid(row=1, column=3, sticky="ew", padx=(ui_px(6, dpi), 0), pady=(ui_px(6, dpi), 0))
         for column in range(4):
             theme_buttons.grid_columnconfigure(column, weight=1, uniform="themes")
 
-        key_panel = tk.Frame(body, bg="#171B21", padx=14, pady=10)
-        key_panel.pack(fill="both", expand=True)
-        key_header = tk.Frame(key_panel, bg="#171B21")
-        key_header.pack(fill="x", pady=(0, 7))
+        # Card 3: Display Keys Matrix
+        key_panel_wrap = RoundedPanel(
+            body,
+            fill=UI_SURFACE,
+            outline=UI_BORDER,
+            radius=ui_px(12, dpi),
+            height=None,
+            content_padx=ui_px(14, dpi),
+            content_pady=ui_px(11, dpi),
+        )
+        key_panel_wrap.pack(fill="both", expand=True)
+        key_panel = key_panel_wrap.content
+        key_header = tk.Frame(key_panel, bg=UI_SURFACE)
+        key_header.pack(fill="x", pady=(0, ui_px(8, dpi)))
         tk.Label(
             key_header,
             text="显示按键",
-            bg="#171B21",
-            fg="#FFE28A",
-            font=("Microsoft YaHei UI", 11, "bold"),
+            bg=UI_SURFACE,
+            fg=UI_ACCENT_SOFT_TEXT,
+            font=font_spec("section", dpi=dpi),
         ).pack(side="left")
-        self.selected_count_label = tk.Label(
-            key_header,
-            text="",
-            bg="#171B21",
-            fg=self.MUTED,
-            font=("Microsoft YaHei UI", 9),
-        )
+        self.selected_count_label = StatusPill(key_header, "", kind="neutral", dpi=dpi)
         self.selected_count_label.pack(side="right")
 
-        presets = tk.Frame(key_panel, bg="#171B21")
-        presets.pack(fill="x", pady=(0, 8))
+        presets = tk.Frame(key_panel, bg=UI_SURFACE)
+        presets.pack(fill="x", pady=(0, ui_px(8, dpi)))
         self._settings_control_button(
             presets,
             "失落城堡2",
             lambda: self._apply_key_preset(LOST_CASTLE_KEYS),
             accent=True,
-            width=10,
-        ).pack(side="left", padx=(0, 7))
+            dpi=dpi,
+            compact=True,
+        ).pack(side="left", padx=(0, ui_px(8, dpi)))
         self._settings_control_button(
             presets,
             "WASD 常用",
             lambda: self._apply_key_preset(WASD_KEYS),
-            width=10,
-        ).pack(side="left", padx=(0, 7))
-        self._settings_control_button(
-            presets, "恢复默认", self._reset_visual_defaults, width=10
+            dpi=dpi,
+            compact=True,
+        ).pack(side="left", padx=(0, ui_px(8, dpi)))
+        ActionButton(
+            presets,
+            "恢复默认",
+            self._reset_visual_defaults,
+            variant="subtle",
+            compact=True,
+            dpi=dpi,
         ).pack(side="left")
 
-        keys_grid = tk.Frame(key_panel, bg="#171B21")
+        keys_grid = tk.Frame(key_panel, bg=UI_SURFACE)
         keys_grid.pack(fill="both", expand=True)
         row_cursor = 0
         self.key_toggle_buttons.clear()
+        key_font = font_spec("badge", dpi=dpi)
         for group_name, key_ids in KEY_GROUPS:
             tk.Label(
                 keys_grid,
                 text=group_name,
-                bg="#171B21",
-                fg=self.MUTED,
-                font=("Microsoft YaHei UI", 8, "bold"),
-            ).grid(row=row_cursor, column=0, columnspan=10, sticky="w", pady=(3, 2))
+                bg=UI_SURFACE,
+                fg=UI_MUTED,
+                anchor="w",
+                font=font_spec("caption_bold", dpi=dpi),
+            ).grid(
+                row=row_cursor,
+                column=0,
+                columnspan=10,
+                sticky="w",
+                pady=(ui_px(6, dpi), ui_px(3, dpi)),
+            )
             row_cursor += 1
             for index, key_id in enumerate(key_ids):
                 button = tk.Button(
@@ -2788,40 +3234,24 @@ class KeyViewApp:
                     command=lambda current=key_id: self._toggle_key_selection(current),
                     relief="flat",
                     bd=0,
-                    width=6,
-                    padx=0,
-                    pady=1,
+                    highlightthickness=1,
+                    highlightbackground=UI_BORDER,
+                    padx=ui_px(2, dpi),
+                    pady=ui_px(4, dpi),
                     cursor="hand2",
-                    font=("Segoe UI", 8, "bold"),
+                    font=key_font,
                 )
                 button.grid(
                     row=row_cursor + index // 10,
                     column=index % 10,
                     padx=2,
-                    pady=1,
+                    pady=2,
                     sticky="ew",
                 )
                 self.key_toggle_buttons[key_id] = button
             row_cursor += (len(key_ids) + 9) // 10
         for column in range(10):
-            keys_grid.grid_columnconfigure(column, weight=1)
-
-        footer = tk.Frame(shell, bg="#11151A")
-        footer.pack(fill="x", pady=(10, 0))
-        self.settings_status = tk.Label(
-            footer,
-            text="F8/F9/F10/F11 为工具快捷键，不占用显示列表。",
-            bg="#11151A",
-            fg=self.MUTED,
-            font=("Microsoft YaHei UI", 8),
-        )
-        self.settings_status.pack(side="left")
-        self._settings_control_button(
-            footer, "完成", self._close_settings, accent=True, width=8
-        ).pack(side="right")
-        self._settings_control_button(
-            footer, "宏设置", self.macro_feature.open_window, width=8
-        ).pack(side="right", padx=(0, 7))
+            keys_grid.grid_columnconfigure(column, weight=1, uniform="kv_key")
 
         self._refresh_key_toggle_styles()
         self._refresh_theme_buttons()
@@ -2881,8 +3311,8 @@ class KeyViewApp:
             button.configure(
                 bg=theme["active"] if selected else theme["idle"],
                 fg=theme["active_text"] if selected else theme["key_text"],
-                relief="solid" if selected else "flat",
-                bd=2 if selected else 0,
+                highlightbackground=UI_ACCENT if selected else UI_BORDER,
+                highlightthickness=2 if selected else 1,
             )
 
     def _apply_appearance_settings(self) -> None:
@@ -2907,19 +3337,19 @@ class KeyViewApp:
         if key_id in self.selected_keys:
             if len(self.selected_keys) == 1:
                 self.settings_status.configure(
-                    text="至少保留一个显示按键。", fg=self.DANGER
+                    text="至少保留一个显示按键。", fg=UI_RED
                 )
                 return
             self.selected_keys.remove(key_id)
         else:
             if len(self.selected_keys) >= MAX_DISPLAY_KEYS:
                 self.settings_status.configure(
-                    text=f"最多同时显示 {MAX_DISPLAY_KEYS} 个按键。", fg=self.DANGER
+                    text=f"最多同时显示 {MAX_DISPLAY_KEYS} 个按键。", fg=UI_RED
                 )
                 return
             self.selected_keys.append(key_id)
         self.settings_status.configure(
-            text="选择已实时应用；F8/F9/F10/F11 为工具快捷键。", fg=self.MUTED
+            text="选择已实时应用；F8/F9/F10/F11 为悬浮窗快捷键。", fg=UI_MUTED
         )
         self._refresh_key_toggle_styles()
         self._apply_display_mode()
@@ -2952,10 +3382,11 @@ class KeyViewApp:
         for key_id, button in self.key_toggle_buttons.items():
             active = key_id in selected
             button.configure(
-                bg=self.ACTIVE if active else "#242A32",
-                fg=self.ACTIVE_TEXT if active else self.TEXT,
-                activebackground="#FFE08A" if active else "#303843",
-                activeforeground=self.ACTIVE_TEXT if active else self.TEXT,
+                bg=UI_ACCENT if active else UI_SURFACE_ALT,
+                fg=UI_ACCENT_TEXT if active else UI_TEXT,
+                activebackground=UI_ACCENT_HOVER if active else UI_SIDEBAR_HOVER,
+                activeforeground=UI_ACCENT_TEXT if active else UI_TEXT,
+                highlightbackground=UI_ACCENT if active else UI_BORDER,
             )
         if hasattr(self, "selected_count_label"):
             self.selected_count_label.configure(
@@ -2973,6 +3404,8 @@ class KeyViewApp:
         # This is deliberately an idempotent show operation.  Startup and
         # settings actions must never depend on a possibly stale toggle state.
         self.visible = True
+        if hasattr(self, "hotkey_state"):
+            self.hotkey_state = initial_hotkey_state()
         self.root.deiconify()
         self.root.update_idletasks()
         self.root.attributes("-topmost", self.always_on_top)
@@ -3152,15 +3585,40 @@ class KeyViewApp:
         self.root.destroy()
 
 
+def _focus_existing_toolbox_window() -> bool:
+    for title in (
+        f"{APP_NAME}  v{APP_VERSION}",
+        APP_NAME,
+        os.environ.get("KEYVIEW_WINDOW_TITLE", ""),
+    ):
+        if not title:
+            continue
+        hwnd = user32.FindWindowW(None, title)
+        if hwnd and user32.IsWindow(hwnd):
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+            user32.SetForegroundWindow(hwnd)
+            return True
+    return False
+
+
 def ensure_single_instance() -> int | None:
     mutex_name = os.environ.get(
         "KEYVIEW_INSTANCE_MUTEX", "Local\\LostCastle2KeyView-SingleInstance"
     )
+    ctypes.set_last_error(0)
     handle = kernel32.CreateMutexW(None, False, mutex_name)
+    last_error = ctypes.get_last_error()
     if not handle:
+        user32.MessageBoxW(
+            None,
+            f"无法创建单实例互斥锁（错误码 {last_error}），请尝试重新启动或检查系统权限。",
+            APP_NAME,
+            0x10,
+        )
         return None
-    if kernel32.GetLastError() == 183:
-        user32.MessageBoxW(None, "失落城堡 2 工具箱已经在运行。", APP_NAME, 0x40)
+    if last_error == 183:
+        if not _focus_existing_toolbox_window():
+            user32.MessageBoxW(None, "失落城堡 2 工具箱已经在运行。", APP_NAME, 0x40)
         kernel32.CloseHandle(handle)
         return None
     return int(handle)
@@ -3312,7 +3770,7 @@ def self_test() -> int:
         # Third-party binaries are deliberately absent from a clean source
         # checkout. Keep CI useful without weakening packaged/local builds:
         # a partially present bundle still takes the strict branch above.
-        manifest = json.loads(runtime_manifest.read_text(encoding="utf-8"))
+        manifest = json.loads(runtime_manifest.read_text(encoding="utf-8-sig"))
         assert manifest.get("schema_version") == 1
         assert manifest.get("runtime_file_count") == len(
             manifest.get("runtime_files") or []
@@ -3359,24 +3817,35 @@ def ensure_runtime_for_action(
     replace_existing = runtime_setup.needs_framework_update()
     component_update = status.state in {"bridge_update", "features_update", "needs_configuration"}
     setup_title = "更新运行环境" if replace_existing else "更新工具箱组件" if component_update else "首次初始化"
-    setup_message = (
-        "将更新工具箱的战斗与配装组件，保留现有 MOD 和配置。\n\n"
-        "配装助手默认可查看，更换装备仍需手动确认；队伍状态默认关闭。\n\n"
-        "请先完全关闭游戏。是否现在更新？"
-    ) if component_update else (
-        "战斗 HUD 和 DLL MOD 需要先初始化游戏运行环境。\n\n"
-        "盒子会安装配套 BepInEx、战斗 HUD Bridge 和工具箱功能组件。"
-        "配装助手默认可查看，更换装备仍需手动确认；"
-        "不会自动安装或启用任何社区 MOD，也会默认关闭调试控制台。\n\n"
-        "是否现在一键初始化？"
-    )
-    if not replace_existing and not messagebox.askyesno(
+    if replace_existing:
+        setup_message = (
+            "检测到游戏目录中已存在其他版本的 BepInEx 运行环境。\n\n"
+            "工具箱会先将原运行库完整备份至 config/runtime_backups，"
+            "再更新为配套版本，并保留你已安装的全部 MOD 与插件配置。\n\n"
+            "请先完全关闭游戏。是否备份并更新运行环境？"
+        )
+    elif component_update:
+        setup_message = (
+            "将更新工具箱的战斗与配装组件，保留现有 MOD 和配置。\n\n"
+            "配装助手默认可查看，更换装备仍需手动确认；队伍状态默认关闭。\n\n"
+            "请先完全关闭游戏。是否现在更新？"
+        )
+    else:
+        setup_message = (
+            "战斗 HUD 和 DLL MOD 需要先初始化游戏运行环境。\n\n"
+            "盒子会安装配套 BepInEx、战斗 HUD Bridge 和工具箱功能组件。"
+            "配装助手默认可查看，更换装备仍需手动确认；"
+            "不会自动安装或启用任何社区 MOD，也会默认关闭调试控制台。\n\n"
+            "是否现在一键初始化？"
+        )
+    if not messagebox.askyesno(
         setup_title,
         setup_message,
         parent=root,
     ):
         support_exporter.record_event("runtime_initialization_cancelled")
         return False
+    progress: tk.Toplevel | None = None
     try:
         support_exporter.record_event(
             "runtime_initialization_begin", automatic_framework_update=replace_existing
@@ -3389,9 +3858,14 @@ def ensure_runtime_for_action(
         progress.protocol("WM_DELETE_WINDOW", lambda: None)
         tk.Label(progress, text="正在更新，请稍候…", font=("Microsoft YaHei UI", 12, "bold"), padx=24, pady=14).pack()
         tk.Label(progress, text="正在备份与核对文件，请保持游戏关闭。", font=("Microsoft YaHei UI", 9), padx=24, pady=8).pack()
-        ttk.Progressbar(progress, mode="indeterminate", length=300).pack(padx=24, pady=(4, 18))
-        progress.winfo_children()[-1].start(12)
-        progress.grab_set()
+        bar = ttk.Progressbar(progress, mode="indeterminate", length=300)
+        bar.pack(padx=24, pady=(4, 18))
+        bar.start(12)
+        try:
+            progress.update_idletasks()
+            progress.grab_set()
+        except tk.TclError:
+            pass
         finished = tk.BooleanVar(root, value=False)
         def install_runtime_worker() -> None:
             try:
@@ -3408,7 +3882,6 @@ def ensure_runtime_for_action(
         threading.Thread(target=install_runtime_worker, name="LC2RuntimeUpdate", daemon=True).start()
         root.after(100, poll_runtime_result)
         root.wait_variable(finished)
-        progress.destroy()
         setup_error = setup_results.get_nowait()
         if setup_error is not None:
             raise setup_error
@@ -3432,6 +3905,16 @@ def ensure_runtime_for_action(
             parent=root,
         )
         return False
+    finally:
+        if progress is not None:
+            try:
+                progress.grab_release()
+            except tk.TclError:
+                pass
+            try:
+                progress.destroy()
+            except tk.TclError:
+                pass
     support_exporter.record_event("runtime_initialization_complete")
     messagebox.showinfo(
         "初始化完成",
@@ -3508,12 +3991,38 @@ def main(argv: list[str] | None = None, *, support_exporter: SupportDiagnostics 
         RESOURCE_DIR / "third_party" / "7zip" / "7z.exe"
     )
     user_mod_registry = UserModRegistry(CONFIG_DIR / "user_mods", mod_inspector)
-    user_mod_catalog, user_mod_sources = user_mod_registry.load()
-    mod_entries = builtin_mod_catalog.entries + community_mod_catalog.entries
+    base_entries = builtin_mod_catalog.entries + community_mod_catalog.entries
+    reserved_mod_ids = {entry.mod_id for entry in base_entries}
+    user_mod_catalog = None
+    user_mod_sources: dict[str, Path] = {}
+    try:
+        user_mod_catalog, user_mod_sources = user_mod_registry.load(
+            reserved_ids=reserved_mod_ids
+        )
+    except Exception as error:
+        warning = f"自有 MOD 目录读取异常，已跳过：{error}"
+        keyboard_app.startup_warnings.append(warning)
+        support_exporter.record_event(
+            "user_mod_registry_load_failed",
+            error_type=type(error).__name__,
+            message=str(error),
+        )
+    for warning in getattr(user_mod_registry, "last_load_warnings", ()):
+        keyboard_app.startup_warnings.append(str(warning))
+        support_exporter.record_event("user_mod_registry_warning", message=str(warning))
+    mod_entries = list(base_entries)
+    seen_mod_ids = set(reserved_mod_ids)
     if user_mod_catalog is not None:
-        mod_entries += user_mod_catalog.entries
+        for entry in user_mod_catalog.entries:
+            if entry.mod_id in seen_mod_ids:
+                warning = f"已跳过重复 ID 的自有 MOD：{entry.mod_id}"
+                keyboard_app.startup_warnings.append(warning)
+                support_exporter.record_event("user_mod_id_skipped", mod_id=entry.mod_id)
+                continue
+            seen_mod_ids.add(entry.mod_id)
+            mod_entries.append(entry)
     mod_manager = ModManager(
-        ModCatalog(mod_entries),
+        ModCatalog(tuple(mod_entries)),
         CONFIG_DIR / "managed_mods",
         RESOURCE_DIR / "third_party",
         game_exe_provider=lambda: resolve_game_exe(
@@ -3531,9 +4040,21 @@ def main(argv: list[str] | None = None, *, support_exporter: SupportDiagnostics 
         game_running_provider=is_exact_game_process_running,
         backup_root=CONFIG_DIR / "runtime_backups",
     )
+    runtime_doctor = RuntimeDoctor(
+        runtime_setup,
+        backup_root=CONFIG_DIR / "runtime_backups",
+        game_running_provider=is_exact_game_process_running,
+    )
+    keyboard_app.runtime_doctor = runtime_doctor
 
     def ensure_game_runtime() -> bool:
         return ensure_runtime_for_action(root, runtime_setup, support_exporter)
+
+    def current_game_is_running() -> bool:
+        game_exe = resolve_game_exe(keyboard_app.settings.get("game_path"))
+        if game_exe is None:
+            return False
+        return is_exact_game_process_running(game_exe)
 
     keyboard_app.before_game_launch = ensure_game_runtime
     registry = SourceRegistry.from_file(
@@ -3557,7 +4078,14 @@ def main(argv: list[str] | None = None, *, support_exporter: SupportDiagnostics 
 
         def persist_diagnostics_enabled(enabled: bool) -> None:
             keyboard_app.settings["candidate_diagnostics_enabled"] = bool(enabled)
-            save_settings(keyboard_app.settings)
+            try:
+                save_settings(keyboard_app.settings)
+            except OSError as exc:
+                support_exporter.record_event(
+                    "settings_save_failed",
+                    error_type=type(exc).__name__,
+                    message=str(exc),
+                )
 
         combat_diagnostics = CombatDiagnosticsController(
             CombatMatchArchiver(
@@ -3597,8 +4125,12 @@ def main(argv: list[str] | None = None, *, support_exporter: SupportDiagnostics 
             diagnostic_sink=support_exporter.record_event,
             event_batch_context=combat_diagnostics.capture_batch
             if combat_diagnostics is not None else None,
+            game_running_provider=current_game_is_running,
         )
-        combat_client = CombatBridgeClient(combat_inbox)
+        combat_client = CombatBridgeClient(
+            combat_inbox,
+            game_running_provider=current_game_is_running,
+        )
     shell: ToolboxShell | None = None
     closing = False
 
@@ -3636,32 +4168,51 @@ def main(argv: list[str] | None = None, *, support_exporter: SupportDiagnostics 
     if not support_directory.is_dir():
         support_directory = RESOURCE_DIR / "package_assets" / "赞助与投喂"
 
-    shell = ToolboxShell(
-        root,
-        keyboard=keyboard_app,
-        macro_feature=macro_feature,
-        mod_manager=mod_manager,
-        mod_inspector=mod_inspector,
-        user_mod_registry=user_mod_registry,
-        mod_inbox=Path(
+    shell_kwargs: dict[str, Any] = {
+        "keyboard": keyboard_app,
+        "macro_feature": macro_feature,
+        "mod_manager": mod_manager,
+        "mod_inspector": mod_inspector,
+        "user_mod_registry": user_mod_registry,
+        "mod_inbox": Path(
             os.environ.get("KEYVIEW_MOD_INBOX_DIR", APP_DIR / "用户MOD")
         ),
-        support_directory=support_directory,
-        support_exporter=support_exporter,
-        combat_aggregator=combat_aggregator,
-        combat_event_pump=combat_pump,
-        combat_diagnostics=combat_diagnostics,
-        keyboard_preview_provider=keyboard_preview,
-        launch_game=keyboard_app.launch_game,
-        ensure_game_runtime=ensure_game_runtime,
-        choose_game_path=keyboard_app.choose_game_path,
-        close_command=close_all,
-        app_version=(f"{APP_VERSION}-r{build_profile.candidate_revision} 内测"
-                     if build_profile.candidate_revision is not None else APP_VERSION),
-        persist_window_geometry=args.window_size is None,
-        game_features=DemoGameFeatureService() if args.demo and args.demo_features else GameFeatureService(lambda: resolve_game_exe(keyboard_app.settings.get("game_path"))),
-        display_dpi_override=round(args.tk_scaling*72) if args.tk_scaling is not None else None,
-    )
+        "support_directory": support_directory,
+        "support_exporter": support_exporter,
+        "combat_aggregator": combat_aggregator,
+        "combat_event_pump": combat_pump,
+        "combat_diagnostics": combat_diagnostics,
+        "keyboard_preview_provider": keyboard_preview,
+        "launch_game": keyboard_app.launch_game,
+        "ensure_game_runtime": ensure_game_runtime,
+        "choose_game_path": keyboard_app.choose_game_path,
+        "close_command": close_all,
+        "app_version": (
+            f"{APP_VERSION}-r{build_profile.candidate_revision} 内测"
+            if build_profile.candidate_revision is not None
+            else APP_VERSION
+        ),
+        "persist_window_geometry": args.window_size is None,
+        "game_features": (
+            DemoGameFeatureService()
+            if args.demo and args.demo_features
+            else GameFeatureService(
+                lambda: resolve_game_exe(keyboard_app.settings.get("game_path")),
+                presets_path=CONFIG_DIR / "loadout_presets.json",
+            )
+        ),
+        "display_dpi_override": (
+            round(args.tk_scaling * 72) if args.tk_scaling is not None else None
+        ),
+    }
+    shell_params = inspect.signature(ToolboxShell.__init__).parameters
+    if "runtime_doctor" in shell_params:
+        shell_kwargs["runtime_doctor"] = runtime_doctor
+    if "runtime_setup" in shell_params:
+        shell_kwargs["runtime_setup"] = runtime_setup
+    shell = ToolboxShell(root, **shell_kwargs)
+    shell.runtime_doctor = runtime_doctor
+    shell.runtime_setup = runtime_setup
     if combat_pump is not None:
         combat_pump.start()
     if combat_client is not None:
@@ -3839,12 +4390,36 @@ def main(argv: list[str] | None = None, *, support_exporter: SupportDiagnostics 
     return 0
 
 
+def _write_startup_crash_log(error: BaseException, trace: str, config_dir: Path = CONFIG_DIR) -> Path | None:
+    try:
+        config_dir.mkdir(parents=True, exist_ok=True)
+        log_path = config_dir / "startup_crash.log"
+        stamp = datetime.now(timezone.utc).isoformat()
+        content = f"[{stamp}] {APP_NAME} v{APP_VERSION}\n{type(error).__name__}: {error}\n{trace}\n"
+        with log_path.open("a", encoding="utf-8") as stream:
+            stream.write(content)
+        return log_path
+    except OSError:
+        return None
+
+
 def run_entrypoint() -> int:
     exporter = SupportDiagnostics(APP_DIR, RESOURCE_DIR, CONFIG_DIR, app_version=APP_VERSION)
     try:
         return main(support_exporter=exporter)
     except Exception as error:
-        exporter.record_event("application_failed", error_type=type(error).__name__, message=str(error), traceback=traceback.format_exc())
+        trace = traceback.format_exc()
+        exporter.record_event("application_failed", error_type=type(error).__name__, message=str(error), traceback=trace)
+        log_path = _write_startup_crash_log(error, trace, CONFIG_DIR)
+        if getattr(sys, "frozen", False) or sys.stderr is None:
+            detail = f"启动遇到异常：{type(error).__name__}: {error}"
+            if log_path is not None:
+                detail += f"\n\n详细日志已保存至：\n{log_path}"
+            try:
+                user32.MessageBoxW(None, detail, f"{APP_NAME} · 启动失败", 0x10)
+            except Exception:
+                pass
+            return 1
         raise
 
 

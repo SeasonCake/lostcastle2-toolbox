@@ -16,15 +16,16 @@ SELECTED = {
     'fire-dragon-enhancement': ('2.1.0', 2, 'FB8B5A6EEB6BE9723679467A7ACBACC785083AF0912B58FBDFDFAA2D6692C141'),
     'tornado-greatsword': ('1.0.0', 1, '0322D96260F54203848B9C5E47631D9C2FB23BB760A257A98B79A1B0D1658296'),
     'fire-dragon-synthesis': ('1.1', 3, 'BB284B81B39B9AAC441B738189C1C9C80BEEEF263820A088A798857DD88DE318'),
-    'dual-blades-overhaul': ('1.1.0', 2, '4831575C70017601231CEAF53FF68957FDD30D4DEB596978DE2CF48279B7E520'),
+    'dual-blades-overhaul': ('2.0.0', 1, 'FE5897BF5FDF58FBF1394A018BE6D3CA1C678317F2E2C145E982866F1D2383A9'),
     'icebound-wand-tuner': ('0.4.3', 1, '0BE8C4FF2595A1785CEE82825BC17AE0485BD07ECC09A0F479486D4F35A002F3'),
     'unified-tools': ('1.2（包版本）', 1, 'DB6192F7B82A19207C7F8091A1A617A462E9415D061D76576B990DBC6367D76C'),
     'master-craftsman-cannon': ('0.1.0', 1, '06213B8FEE7681380CF6D174B84BC67038424541D80A4F984B4E74E0AC6FD8C3'),
     'weapon-picker': ('1.2.6', 1, '0384C2B7725E82F1B18350FFAC808A7D56F2910696EFF9483F6A2BC66ACF4F1F'),
-    'loot-combat-enhancement': ('2.8.0', 1, '4D6CA50762804119595B396C1C2017498501CCC22A4CBC44E7E7AB21BB09DB69'),
+    'loot-combat-enhancement': ('2.8.1', 1, 'F6BF5DD0F88B2544238B38D0AF41952266659DCA996F0ECE4EFE1BA1BDD449D0'),
     'dark-matter-black-hole': ('1.0.0', 1, '90EB82BEA30130A1A562A919A435752631C558F7AEB263201FF9C5761B503902'),
     'goblin-cannon-dark-matter': ('1.0.0', 1, '2C58ED28BAB6F98EF7CA085C720C78D43B79F6CCBE4E82BF1FDC8842AE845024'),
 }
+SUPPORT_LIBRARY_DLLS = {'UniverseLib.IL2CPP.Interop.dll'}
 
 
 class CommunityModUpdateTests(unittest.TestCase):
@@ -72,7 +73,7 @@ class CommunityModUpdateTests(unittest.TestCase):
         self.assertNotIn('半成品完整版v2.1', json.dumps(raw, ensure_ascii=False))
 
     def test_missing_companion_dll_is_rejected_before_any_install_write(self) -> None:
-        grouped = ('fire-dragon-enhancement', 'dual-blades-overhaul', 'fire-dragon-synthesis')
+        grouped = ('fire-dragon-enhancement', 'lightning-enhance-plate', 'ethereal-toolbox', 'fire-dragon-synthesis')
         self.require_payloads(*grouped)
         for mod_id in grouped:
             descriptor = self.catalog.get(mod_id)
@@ -120,7 +121,7 @@ class CommunityModUpdateTests(unittest.TestCase):
         by_guid: dict[str, str] = {}
         for entry in self.catalog.entries:
             for spec in entry.operation.files:
-                if not spec.path.endswith('.dll'):
+                if not spec.path.endswith('.dll') or Path(spec.path).name in SUPPORT_LIBRARY_DLLS:
                     continue
                 payload = PROJECT_ROOT / 'third_party' / entry.operation.bundle_dir / spec.path
                 metadata = _bepin_plugin_metadata(payload.read_bytes())
@@ -129,7 +130,7 @@ class CommunityModUpdateTests(unittest.TestCase):
                 guid = metadata[0].casefold()
                 self.assertNotIn(guid, by_guid, f'{entry.mod_id}/{spec.path} duplicates {by_guid.get(guid)}')
                 by_guid[guid] = f'{entry.mod_id}/{spec.path}'
-        self.assertEqual(len(by_guid), 89)
+        self.assertEqual(len(by_guid), 127)
 
 
 if __name__ == '__main__':

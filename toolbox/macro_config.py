@@ -96,7 +96,7 @@ def load_macro_config(path: Path) -> tuple[tuple[MacroProfile, ...], list[str]]:
     if not path.exists():
         return validate_profiles(default_profile_data()), []
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError) as exception:
         return (), [f"无法读取 macros.json：{type(exception).__name__}"]
     if not isinstance(raw, Mapping) or raw.get("schema_version") != CONFIG_SCHEMA_VERSION:

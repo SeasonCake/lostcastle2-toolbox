@@ -422,6 +422,109 @@ class ModInspectorTests(unittest.TestCase):
             self.assertEqual(manager.status(descriptor.mod_id).state, "not_installed")
             self.assertTrue(unrelated.is_file())
 
+    def test_deferred_seven_zip_and_stdlib_zip_fallback_and_folder_bounds(self) -> None:
+        import zipfile
+        from toolbox.mod_inspector import (
+            DEFAULT_UNKNOWN_AUTHOR,
+            MAX_FOLDER_ENTRIES,
+            static_precheck_dll,
+        )
+
+        # C-03: missing 7z.exe does not crash init, and .dll / folder / .zip still work!
+        inspector = ModPackageInspector(Path("Z:/definitely-missing/7z.exe"))
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            zpath = root / "sample_mod.zip"
+            with zipfile.ZipFile(zpath, "w") as zf:
+                zf.writestr("SampleMod.dll", b"sample dll bytes")
+                zf.writestr("README.txt", "作者：未知\n按 F9 打开面板")
+            draft = inspector.inspect(zpath)
+            self.assertEqual(draft.author, DEFAULT_UNKNOWN_AUTHOR)
+            self.assertEqual(draft.panel_hotkey, "F9")
+            self.assertEqual(draft.payload[0].target_path, "SampleMod.dll")
+            self.assertEqual(inspector.read_payload(draft)["SampleMod.dll"], b"sample dll bytes")
+
+            # Missing 7z.exe fails cleanly only when opening a .7z archive
+            fake_7z = root / "sample.7z"
+            fake_7z.write_bytes(b"not-a-zip")
+            with self.assertRaisesRegex(ModInspectionError, "7-Zip"):
+                inspector.inspect(fake_7z)
+
+            # H-13: depth > 5 rejected
+            deep = root / "deep" / "a" / "b" / "c" / "d" / "e" / "f"
+            deep.mkdir(parents=True)
+            (deep / "Deep.dll").write_bytes(b"x")
+            with self.assertRaisesRegex(ModInspectionError, "层级过深"):
+                inspector.inspect(root / "deep")
+
+            # H-13: > 500 entries rejected
+            crowded = root / "crowded"
+            crowded.mkdir()
+            for i in range(MAX_FOLDER_ENTRIES + 2):
+                (crowded / f"f{i}.txt").write_bytes(b"x")
+            with self.assertRaisesRegex(ModInspectionError, "文件过多"):
+                inspector.inspect(crowded)
+
+            # Static precheck handles non-PE cleanly
+            pre = static_precheck_dll(b"not a dll")
+            self.assertFalse(pre.is_dotnet)
+            self.assertTrue(pre.warnings)
+
+            # Static precheck on real IL2CPP DLL extracts GUID + flavor + checks symbols
+            welcome = PROJECT_ROOT / "third_party" / "community_mods" / "welcome-message" / "LC2Welcome.dll"
+            if welcome.is_file():
+                real_pre = static_precheck_dll(
+                    welcome.read_bytes(),
+                    metadata_symbols=frozenset({"Player", "PlayerManager"}),
+                )
+                self.assertTrue(real_pre.is_dotnet)
+                self.assertEqual(real_pre.bepinex_flavor, "il2cpp")
+                self.assertEqual(real_pre.plugin_guid, "local.lc2.welcome")
+
+    def test_wave3b_p2_scan_folder_enforces_budget_during_scandir_enumeration(self) -> None:
+        from unittest import mock
+        from toolbox.mod_inspector import MAX_FOLDER_ENTRIES
+
+        pulled = 0
+
+        class FakeEntry:
+            def __init__(self, idx: int, base: Path) -> None:
+                self.name = f"item_{idx}.txt"
+                self.path = str(base / self.name)
+
+            def is_dir(self, follow_symlinks: bool = True) -> bool:
+                return False
+
+            def is_file(self, follow_symlinks: bool = True) -> bool:
+                return True
+
+        class StreamingScandir:
+            def __init__(self, base: Path) -> None:
+                self.base = base
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb) -> bool:
+                return False
+
+            def __iter__(self):
+                nonlocal pulled
+                for idx in range(MAX_FOLDER_ENTRIES + 500):
+                    pulled += 1
+                    if pulled > MAX_FOLDER_ENTRIES + 1:
+                        raise AssertionError(
+                            f"_scan_folder buffered past budget: pulled={pulled}"
+                        )
+                    yield FakeEntry(idx, self.base)
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            with mock.patch("os.scandir", side_effect=lambda p: StreamingScandir(Path(p))):
+                with self.assertRaisesRegex(ModInspectionError, "文件过多"):
+                    ModPackageInspector._scan_folder(root)
+            self.assertEqual(pulled, MAX_FOLDER_ENTRIES + 1)
+
 
 if __name__ == "__main__":
     unittest.main()

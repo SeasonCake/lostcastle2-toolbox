@@ -17,27 +17,37 @@ if str(PROJECT_ROOT) not in sys.path:
 OUTPUT_ROOT = (PROJECT_ROOT / "third_party" / "lc2_public_runtime").resolve()
 MANIFEST_PATH = (PROJECT_ROOT / "assets" / "lc2_public_runtime_manifest.json").resolve()
 
-OFFICIAL_BUILD = 785
-OFFICIAL_VERSION = "6.0.0-be.785+6abdba4"
-OFFICIAL_COMMIT = "6abdba47eeebe08552282e7a58ef0f4a9ab60b62"
+OFFICIAL_BUILD = 791
+OFFICIAL_VERSION = "6.0.0-be.791+b782da4"
+OFFICIAL_COMMIT = "b782da4ac54e1072d2857f4a2f77c80c3ef08005"
 OFFICIAL_FILENAME = (
-    "BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.785+6abdba4.zip"
+    "BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.791+b782da4.zip"
 )
 OFFICIAL_URL = (
-    "https://builds.bepinex.dev/projects/bepinex_be/785/"
-    "BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.785+6abdba4.zip"
+    "https://builds.bepinex.dev/projects/bepinex_be/791/"
+    "BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.791+b782da4.zip"
 )
-OFFICIAL_SIZE = 34_335_572
+OFFICIAL_SIZE = 34_336_890
 OFFICIAL_SHA256 = (
-    "2A7CBF74D26ABE4765C3E662DB1721B923BAC39849EBFEF2CA5DC7DE7E2D9B7F"
+    "BB1C510909B69522733791F3A0817A487379A52DA6468A492F1C9C19B3EC6F9A"
 )
 
+BRIDGE_GUID = "io.github.seasoncake.lc2.combatbridge"
 BRIDGE_FILENAME = "LC2CombatBridge.dll"
 BRIDGE_TARGET = "BepInEx/plugins/LC2CombatBridge/LC2CombatBridge.dll"
-BRIDGE_SIZE = 102_400
+DEFAULT_BRIDGE_VERSION = "2.0.0"
 BRIDGE_SHA256 = (
-    "190B8B4A8C661C73A32ADF15DF56487E57473E591BFA25520D172A7E188E7DED"
+    "CD36897B2FA5EC7518AAD602B7BF5EDB9A406E7C4230FFC7381B9EA4FE5D6083"
 )
+
+FEATURES_GUID = "cn.zidus.lc2.toolbox.features"
+FEATURES_FILENAME = "LC2ToolboxFeatures.dll"
+FEATURES_TARGET = "BepInEx/plugins/LC2ToolboxFeatures/LC2ToolboxFeatures.dll"
+DEFAULT_FEATURES_VERSION = "2.0.0"
+FEATURES_SHA256 = (
+    "137C49EC6D3CC761E031EFCE97050B2F694B88555CA0763F502022776FAD2B17"
+)
+
 RUNTIME_ARCHIVE_FILENAME = "bepinex-runtime.zip"
 CONFIG_PATH = "BepInEx/config/BepInEx.cfg"
 UNITY_LIBRARIES_SOURCE = "https://unity.bepinex.dev/libraries/{VERSION}.zip"
@@ -57,7 +67,35 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--source", required=True, type=Path)
     parser.add_argument("--bridge", required=True, type=Path)
-    parser.add_argument("--features", type=Path, help="Include the project-owned optional feature component.")
+    parser.add_argument(
+        "--features",
+        type=Path,
+        help="Include the project-owned optional feature component.",
+    )
+    parser.add_argument(
+        "--bridge-version",
+        type=str,
+        default=DEFAULT_BRIDGE_VERSION,
+        help="Expected LC2CombatBridge BepInPlugin version.",
+    )
+    parser.add_argument(
+        "--features-version",
+        type=str,
+        default=DEFAULT_FEATURES_VERSION,
+        help="Expected LC2ToolboxFeatures BepInPlugin version.",
+    )
+    parser.add_argument(
+        "--bridge-sha256",
+        type=str,
+        default=None,
+        help="Optional explicit SHA-256 pin for LC2CombatBridge.dll.",
+    )
+    parser.add_argument(
+        "--features-sha256",
+        type=str,
+        default=None,
+        help="Optional explicit SHA-256 pin for LC2ToolboxFeatures.dll.",
+    )
     parser.add_argument("--output-root", type=Path, default=OUTPUT_ROOT)
     parser.add_argument("--manifest", type=Path, default=MANIFEST_PATH)
     return parser.parse_args()
@@ -92,7 +130,9 @@ def inspect_official_archive(source: Path) -> tuple[list[dict[str, object]], int
     if source.name != OFFICIAL_FILENAME:
         raise ValueError("Official BepInEx archive filename is unexpected.")
     if source.stat().st_size != OFFICIAL_SIZE or sha256_file(source) != OFFICIAL_SHA256:
-        raise ValueError("Official BepInEx archive identity does not match build 785.")
+        raise ValueError(
+            f"Official BepInEx archive identity does not match build {OFFICIAL_BUILD}."
+        )
 
     specs: list[dict[str, object]] = []
     seen: set[str] = set()
@@ -109,7 +149,9 @@ def inspect_official_archive(source: Path) -> tuple[list[dict[str, object]], int
                 )
             content = archive.read(info)
             if len(content) != info.file_size:
-                raise ValueError(f"Official runtime member size changed while reading: {member}")
+                raise ValueError(
+                    f"Official runtime member size changed while reading: {member}"
+                )
             seen.add(folded)
             uncompressed_bytes += len(content)
             specs.append(
@@ -127,24 +169,98 @@ def inspect_official_archive(source: Path) -> tuple[list[dict[str, object]], int
     return specs, uncompressed_bytes
 
 
+def verify_public_bridge(
+    bridge: Path,
+    *,
+    expected_version: str = DEFAULT_BRIDGE_VERSION,
+    expected_sha256: str | None = None,
+) -> tuple[str, int, str]:
+    import re
+    from toolbox.mod_inspector import _bepin_plugin_metadata
+    from tools.verify_lc2_bridge_profile import user_strings
+
+    bridge = bridge.resolve()
+    if not bridge.is_file() or bridge.name != BRIDGE_FILENAME:
+        raise ValueError("LC2CombatBridge public candidate identity is unexpected.")
+    raw = bridge.read_bytes()
+    metadata = _bepin_plugin_metadata(raw)
+    if metadata is None or metadata[0] != BRIDGE_GUID:
+        raise ValueError("LC2CombatBridge public candidate identity is unexpected.")
+    version = metadata[2]
+    if expected_version and version != expected_version:
+        raise ValueError(
+            f"LC2CombatBridge public candidate version mismatch: expected {expected_version}, got {version}."
+        )
+    try:
+        strings = user_strings(bridge)
+    except Exception as exc:
+        raise ValueError(
+            f"LC2CombatBridge public candidate profile verification failed: {exc}"
+        ) from exc
+    if "profile=" not in strings or "distribution" not in strings or "diagnostic" in strings:
+        raise ValueError(
+            "LC2CombatBridge public candidate must be a clean distribution profile build."
+        )
+    ascii_paths = re.findall(rb"(?i)(?:[a-z]:[\\/]|\\\\)[\x20-\x7e]{4,240}", raw)
+    utf16_paths = re.findall(
+        r"(?i)(?:[a-z]:[\\/]|\\\\)[^\x00\r\n]{4,240}",
+        raw.decode("utf-16-le", errors="ignore"),
+    )
+    if ascii_paths or utf16_paths or b".pdb" in raw.lower():
+        raise ValueError("LC2CombatBridge public candidate contains a machine-local path or PDB reference.")
+    actual_sha = hashlib.sha256(raw).hexdigest().upper()
+    if expected_sha256 and actual_sha != expected_sha256.upper():
+        raise ValueError("LC2CombatBridge public candidate SHA-256 mismatch.")
+    return version, len(raw), actual_sha
+
+
+def verify_public_features(
+    features: Path,
+    *,
+    expected_version: str = DEFAULT_FEATURES_VERSION,
+    expected_sha256: str | None = None,
+) -> tuple[str, int, str]:
+    from toolbox.mod_inspector import _bepin_plugin_metadata
+
+    features = features.resolve()
+    if not features.is_file() or features.name != FEATURES_FILENAME:
+        raise ValueError("Project-owned feature component is missing.")
+    raw = features.read_bytes()
+    metadata = _bepin_plugin_metadata(raw)
+    if metadata is None or metadata[0] != FEATURES_GUID:
+        raise ValueError("Project-owned feature component identity is unexpected.")
+    version = metadata[2]
+    if expected_version and version != expected_version:
+        raise ValueError(
+            f"Project-owned feature component version mismatch: expected {expected_version}, got {version}."
+        )
+    actual_sha = hashlib.sha256(raw).hexdigest().upper()
+    if expected_sha256 and actual_sha != expected_sha256.upper():
+        raise ValueError("Project-owned feature component SHA-256 mismatch.")
+    return version, len(raw), actual_sha
+
+
 def build_manifest(
     source: Path,
     bridge: Path,
     features: Path | None = None,
+    *,
+    bridge_version: str = DEFAULT_BRIDGE_VERSION,
+    features_version: str = DEFAULT_FEATURES_VERSION,
+    bridge_sha256: str | None = None,
+    features_sha256: str | None = None,
 ) -> dict[str, object]:
-    bridge = bridge.resolve()
-    if (
-        not bridge.is_file()
-        or bridge.stat().st_size != BRIDGE_SIZE
-        or sha256_file(bridge) != BRIDGE_SHA256
-    ):
-        raise ValueError("LC2CombatBridge public candidate identity is unexpected.")
+    actual_bridge_version, bridge_size, actual_bridge_sha = verify_public_bridge(
+        bridge,
+        expected_version=bridge_version,
+        expected_sha256=bridge_sha256,
+    )
     specs, uncompressed_bytes = inspect_official_archive(source)
-    manifest = {
+    manifest: dict[str, object] = {
         "schema_version": 1,
         "build_profile": "distribution",
         "runtime_version": (
-            "Official BepInEx 6.0.0-be.785 + LC2CombatBridge 1.7.4"
+            f"Official BepInEx 6.0.0-be.{OFFICIAL_BUILD} + LC2CombatBridge {actual_bridge_version}"
         ),
         "source_identity": {
             "kind": "official_bepinex_build",
@@ -172,27 +288,35 @@ def build_manifest(
         "bridge": {
             "filename": BRIDGE_FILENAME,
             "target": BRIDGE_TARGET,
-            "size_bytes": BRIDGE_SIZE,
-            "sha256": BRIDGE_SHA256,
+            "version": actual_bridge_version,
+            "size_bytes": bridge_size,
+            "sha256": actual_bridge_sha,
             "diagnostics_enabled": False,
         },
         "runtime_file_count": len(specs),
         "runtime_uncompressed_bytes": uncompressed_bytes,
     }
     if features is not None:
-        from toolbox.mod_inspector import _bepin_plugin_metadata
-        if not features.is_file() or features.name != "LC2ToolboxFeatures.dll":
-            raise ValueError("Project-owned feature component is missing.")
-        metadata = _bepin_plugin_metadata(features.read_bytes())
-        if metadata is None or metadata[0] != "cn.zidus.lc2.toolbox.features" or metadata[2] != "1.9.0":
-            raise ValueError("Project-owned feature component identity is unexpected.")
+        actual_features_version, features_size, actual_features_sha = (
+            verify_public_features(
+                features,
+                expected_version=features_version,
+                expected_sha256=features_sha256,
+            )
+        )
         manifest["features"] = {
-            "filename": features.name, "target": "BepInEx/plugins/LC2ToolboxFeatures/LC2ToolboxFeatures.dll",
-            "size_bytes": features.stat().st_size, "sha256": sha256_file(features),
-            "team_enabled_default": False, "loadout_viewing_default": True,
+            "filename": FEATURES_FILENAME,
+            "target": FEATURES_TARGET,
+            "version": actual_features_version,
+            "size_bytes": features_size,
+            "sha256": actual_features_sha,
+            "team_enabled_default": False,
+            "loadout_viewing_default": True,
             "gameplay_changes": "manual_camp_requests_only",
         }
-        manifest["runtime_version"] += " + LC2ToolboxFeatures 1.9.0"
+        manifest["runtime_version"] = (
+            f"{manifest['runtime_version']} + LC2ToolboxFeatures {actual_features_version}"
+        )
     return manifest
 
 
@@ -222,23 +346,33 @@ def prepare(args: argparse.Namespace) -> dict[str, object]:
         raise ValueError("Refusing to replace an unexpected public runtime manifest.")
 
     features = getattr(args, "features", None)
-    manifest = build_manifest(source, bridge, features)
+    manifest = build_manifest(
+        source,
+        bridge,
+        features,
+        bridge_version=getattr(args, "bridge_version", DEFAULT_BRIDGE_VERSION),
+        features_version=getattr(args, "features_version", DEFAULT_FEATURES_VERSION),
+        bridge_sha256=getattr(args, "bridge_sha256", None),
+        features_sha256=getattr(args, "features_sha256", None),
+    )
     output_root.mkdir(parents=True, exist_ok=True)
     allowed_outputs = {RUNTIME_ARCHIVE_FILENAME, BRIDGE_FILENAME}
     if features is not None:
-        allowed_outputs.add("LC2ToolboxFeatures.dll")
+        allowed_outputs.add(FEATURES_FILENAME)
     unexpected = sorted(
         item.name for item in output_root.iterdir() if item.name not in allowed_outputs
     )
     if unexpected:
-        raise ValueError(f"Public runtime output root contains unexpected files: {unexpected}")
+        raise ValueError(
+            f"Public runtime output root contains unexpected files: {unexpected}"
+        )
 
     runtime_target = output_root / RUNTIME_ARCHIVE_FILENAME
     bridge_target = output_root / BRIDGE_FILENAME
     copy_atomic(source, runtime_target)
     copy_atomic(bridge, bridge_target)
     if features is not None:
-        features_target = output_root / "LC2ToolboxFeatures.dll"
+        features_target = output_root / FEATURES_FILENAME
         copy_atomic(features, features_target)
         if sha256_file(features_target) != manifest["features"]["sha256"]:
             raise ValueError("Copied project-owned feature component identity changed.")
@@ -247,12 +381,17 @@ def prepare(args: argparse.Namespace) -> dict[str, object]:
         or sha256_file(runtime_target) != OFFICIAL_SHA256
     ):
         raise ValueError("Copied public runtime is not byte-identical to the official ZIP.")
-    if bridge_target.stat().st_size != BRIDGE_SIZE or sha256_file(bridge_target) != BRIDGE_SHA256:
+    if (
+        bridge_target.stat().st_size != manifest["bridge"]["size_bytes"]
+        or sha256_file(bridge_target) != manifest["bridge"]["sha256"]
+    ):
         raise ValueError("Copied public Bridge identity is unexpected.")
 
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
     return manifest
 

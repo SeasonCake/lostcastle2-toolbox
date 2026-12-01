@@ -92,6 +92,10 @@ internal sealed class CombatPipeServer : IDisposable
     private readonly Thread _writerThread;
 
     private NamedPipeServerStream _currentPipe;
+    private bool _writerStarted;
+    private bool _writerFinished;
+    private bool _disposeRequested;
+    private bool _resourcesFinalized;
     private bool _connected;
     private bool _failed;
     private bool _sessionActive;
@@ -116,7 +120,18 @@ internal sealed class CombatPipeServer : IDisposable
         };
     }
 
-    public void Start() => _writerThread.Start();
+    public void Start()
+    {
+        lock (_stateLock)
+        {
+            if (_disposeRequested || _writerStarted)
+            {
+                return;
+            }
+            _writerStarted = true;
+        }
+        _writerThread.Start();
+    }
 
     public bool IsRoundActive
     {
@@ -351,10 +366,24 @@ internal sealed class CombatPipeServer : IDisposable
 
     public void Dispose()
     {
-        _cancel.Cancel();
+        bool shouldJoin;
         lock (_stateLock)
         {
+            if (_disposeRequested)
+            {
+                return;
+            }
+            _disposeRequested = true;
             _connected = false;
+            shouldJoin = _writerStarted && !_writerFinished;
+            try
+            {
+                _cancel.Cancel();
+            }
+            catch
+            {
+                // Cancellation already requested or disposed.
+            }
             try
             {
                 _currentPipe?.Dispose();
@@ -364,55 +393,89 @@ internal sealed class CombatPipeServer : IDisposable
                 // The process is already shutting down.
             }
         }
-        if (_writerThread.IsAlive && Thread.CurrentThread != _writerThread)
+        if (shouldJoin && _writerThread.IsAlive && Thread.CurrentThread != _writerThread)
         {
             _writerThread.Join(1500);
         }
-        _outbound.Dispose();
-        _cancel.Dispose();
+        TryFinalizeResources();
+    }
+
+    private void TryFinalizeResources()
+    {
+        bool finalizeNow;
+        lock (_stateLock)
+        {
+            if (_resourcesFinalized || !_disposeRequested || (_writerStarted && !_writerFinished))
+            {
+                return;
+            }
+            _resourcesFinalized = true;
+            finalizeNow = true;
+        }
+        if (!finalizeNow)
+        {
+            return;
+        }
+        try { _outbound.Dispose(); } catch { }
+        try { _cancel.Dispose(); } catch { }
     }
 
     private void WriterLoop()
     {
-        while (!_cancel.IsCancellationRequested)
+        try
         {
-            try
+            while (!_cancel.IsCancellationRequested)
             {
-                using var pipe = new NamedPipeServerStream(
-                    PipeName,
-                    PipeDirection.Out,
-                    1,
-                    PipeTransmissionMode.Byte,
-                    PipeOptions.None,
-                    8192,
-                    8192);
-                lock (_stateLock)
+                try
                 {
-                    _currentPipe = pipe;
+                    using var pipe = new NamedPipeServerStream(
+                        PipeName,
+                        PipeDirection.Out,
+                        1,
+                        PipeTransmissionMode.Byte,
+                        PipeOptions.Asynchronous,
+                        8192,
+                        8192);
+                    lock (_stateLock)
+                    {
+                        if (_disposeRequested || _cancel.IsCancellationRequested)
+                        {
+                            break;
+                        }
+                        _currentPipe = pipe;
+                    }
+                    pipe.WaitForConnectionAsync(_cancel.Token).GetAwaiter().GetResult();
+                    OpenConnection();
+                    WriteConnectedSession(pipe);
                 }
-                pipe.WaitForConnection();
-                OpenConnection();
-                WriteConnectedSession(pipe);
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
-            catch (ObjectDisposedException) when (_cancel.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (Exception exception)
-            {
-                if (!_cancel.IsCancellationRequested)
+                catch (OperationCanceledException)
                 {
-                    _log.LogWarning($"Combat bridge transport reset: {exception.GetType().Name}");
+                    break;
+                }
+                catch (ObjectDisposedException) when (_disposeRequested || _cancel.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception exception)
+                {
+                    if (!_disposeRequested && !_cancel.IsCancellationRequested)
+                    {
+                        _log.LogWarning($"Combat bridge transport reset: {exception.GetType().Name}");
+                    }
+                }
+                finally
+                {
+                    CloseConnection();
                 }
             }
-            finally
+        }
+        finally
+        {
+            lock (_stateLock)
             {
-                CloseConnection();
+                _writerFinished = true;
             }
+            TryFinalizeResources();
         }
     }
 

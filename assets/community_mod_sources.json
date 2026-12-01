@@ -19,18 +19,18 @@
     {
       "id": "loot-combat-enhancement",
       "sort_priority": 170,
-      "source": "LC2_战利品自选与战斗增强(V2.8.0).zip",
+      "source": "鱼塘涌泉的雷霆整合包4.0（不掉帧版）.zip",
       "primary": "LC2LootWeightPatch.dll",
       "name": "战利品自选与战斗增强",
-      "version": "2.8.0",
+      "version": "2.8.1",
       "author": "rlyons（修改版上传）",
-      "summary": "调整战利品自选与掉落，支持分别设置装备品质来源",
-      "usage_hint": "安装后重启游戏，按 F7 打开面板。2.8.0将营地商人、开箱混沌装备升品和石座/祭坛品质分别控制，并修正自选候选兜底；请检查旧配置中的开关，与增强计划组合效果尚未实战验证。",
+      "summary": "调整战利品自选、区域重铸与掉落品质来源，支持一键总开关",
+      "usage_hint": "安装后重启游戏，按 F7 打开面板。2.8.1 延续营地商人、开箱混沌装备升品与石座品质分别控制；请检查旧配置开关。",
       "hotkeys": [
         "F7"
       ],
       "panel_hotkey": "F7",
-      "author_source": "2026-09-15截图上传者rlyons；原包MOD使用说明V2.8.0和BepInPlugin 2.8.0。修改版作者未独立确认，保留上传者标注。",
+      "author_source": "2.8.1 DLL 元数据与原 rlyons 上传记录",
       "include": [
         "LC2LootWeightPatch.dll"
       ],
@@ -39,9 +39,14 @@
           "path": "LC2LootWeightPatch.dll",
           "sha256": "524342AC2C0A49AAC13C582AC79DBC11B1BCAA293A25CB345C896EC88CCB563C",
           "size_bytes": 95232
+        },
+        {
+          "path": "LC2LootWeightPatch.dll",
+          "sha256": "4D6CA50762804119595B396C1C2017498501CCC22A4CBC44E7E7AB21BB09DB69",
+          "size_bytes": 98304
         }
       ],
-      "redistribution_status": "maintainer_selected_for_1.8.0_group_2026-09-15"
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
     },
     {
       "id": "monster-treasure",
@@ -80,7 +85,9 @@
           "sha256": "038A921150C190EB1F5682C9386147CF110D65FD735E790FDD2ED2EC59EC549A",
           "size_bytes": 107008
         }
-      ]
+      ],
+      "compat_status": "outdated_1201",
+      "compat_reason": "12/1 游戏版本移除了 CreatureRuntimeData.ApplyPendingNetworkHpDamageNow，当前版本暂不可用，待原作者更新。"
     },
     {
       "id": "armor-transmog",
@@ -149,62 +156,65 @@
     {
       "id": "enhancement-plan",
       "sort_priority": 110,
-      "source": "LC2增强计划v5.0.0.zip",
+      "source": "LC2增强计划5.8.0（正正式版）.zip",
       "include": [
-        {
-          "sha256": "0B4CEC387EA2634AA8F96E78CDD5E214B5A00629F81CB4181F5B2C67AEEA5899",
-          "target": "LC2EnhancementPlan_v5.0.0.dll"
-        }
+        "LC2EnhancementPlan_v5.8.0.dll"
       ],
-      "primary": "LC2EnhancementPlan_v5.0.0.dll",
+      "primary": "LC2EnhancementPlan_v5.8.0.dll",
       "name": "LC2 增强计划",
-      "version": "5.0.0",
+      "version": "5.8.0",
       "author": "茶橘柚、空容、刺心、木亦",
-      "summary": "提供多项战斗、掉落与便利功能调节",
-      "usage_hint": "安装后启动游戏，可在工具箱点击“打开 MOD 面板”；键盘操作为 F3 或 Shift+Q，首次启动会生成默认配置。F3 与动态血量等 MOD 冲突时可改用 Shift+Q。",
+      "summary": "提供 1–6 村挑战区分、房间数、角色增强、掉落与便利功能调节",
+      "usage_hint": "安装后启动游戏，按 F3 或 Shift+Q 打开设置面板；5.8.0 新增 1–6 村挑战区分、房间数设置及禁止救援/自定义复活/禁止净化诅咒模块，并修复诡谲铠甲复活与拾取卡退问题。",
       "hotkeys": [
         "F3",
         "Shift+Q"
       ],
       "panel_hotkey": "F3",
-      "author_source": "5.0.0 DLL 内嵌作者团队署名“茶橘柚、空容、刺心、木亦”与 F3/Shift+Q 面板提示",
+      "author_source": "5.8.0 DLL 内嵌署名“茶橘柚、空容、刺心、木亦”与随包更新说明",
       "superseded_files": [
         {
           "path": "LC2EnhancementPlan_v4.8.dll",
           "sha256": "C066736FEC2074527925F8A4B587B82621F7C0179B5735D032CBC69B3A7760E7",
           "size_bytes": 328192
+        },
+        {
+          "path": "LC2EnhancementPlan_v5.0.0.dll",
+          "sha256": "0B4CEC387EA2634AA8F96E78CDD5E214B5A00629F81CB4181F5B2C67AEEA5899",
+          "size_bytes": 331264
         }
       ],
       "provides": [
         "lc2enhancementplan_v5.0.0.dll"
-      ]
+      ],
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
     },
     {
       "id": "lightning-enhance-plate",
       "sort_priority": 160,
-      "source": "LC2雷系流派增强方案V2.7.2[修BUG].zip",
-      "primary": "LC2电花流派增强方案V2.7.2.dll",
+      "source": "LC2雷系流派增强方案V2.8.0[修BUG].zip",
+      "primary": "LC2电花流派增强方案V2.8.0.dll",
       "name": "雷击与电花流派增强",
-      "version": "2.7.2",
+      "version": "2.8.0",
       "author": "脆毛肚",
-      "summary": "包含雷击、电花两个分支；雷击默认按直接攻击计算，电花默认限法师/法杖",
-      "usage_hint": "安装后重启游戏，分别在 config 中调节雷击与电花参数；2.7.2已取消旧版面板。客机伤害补报来自原作者说明，实际联机组合尚未逐项核验。",
+      "summary": "同时强化雷击流派与电花流派宝藏联动，支持客机伤害补发与配置调节",
+      "usage_hint": "安装后重启游戏生效，无游戏内快捷键面板，可在 BepInEx 配置文件夹修改各项参数；与旧版单 DLL 雷系模组请勿混装，实际联机组合尚未逐项核验。",
       "hotkeys": [],
-      "author_source": "9月8日群文件上传截图与2.2.0面板内署名脆毛肚；主程序及面板BepInPlugin 2.2.0、随包2.2.0更新说明；2026-10-11原包说明、DLL元数据和作者提供截图核对。",
+      "author_source": "2.8.0 随包更新日志与脆毛肚系列署名",
       "include": [
-        "LC2电花流派增强方案V2.7.2.dll",
-        "LC2雷击流派增强方案V2.7.2.dll"
+        "LC2电花流派增强方案V2.8.0.dll",
+        "LC2雷击流派增强方案V2.8.0.dll"
       ],
       "superseded_files": [
         {
           "path": "LC2LightlingSystemUpgradeV2.2.0.dll",
-          "size_bytes": 56320,
-          "sha256": "37769266F5F1D6BA1544EB41358B7583CF82537BA33DF0229C3E1383D232EFE0"
+          "sha256": "37769266F5F1D6BA1544EB41358B7583CF82537BA33DF0229C3E1383D232EFE0",
+          "size_bytes": 56320
         },
         {
           "path": "LC2LightlingSystemUpgradePanel.dll",
-          "size_bytes": 31744,
-          "sha256": "2239EE9F2BB17189BD47595F9EDB6C75D7214ED7283098F8347E3F19C732A58D"
+          "sha256": "2239EE9F2BB17189BD47595F9EDB6C75D7214ED7283098F8347E3F19C732A58D",
+          "size_bytes": 31744
         },
         {
           "path": "LC2LightningEnhancePlatev1.0.1.dll",
@@ -213,13 +223,13 @@
         },
         {
           "path": "LC2LightningEnhancePlatev1.1.0.dll",
-          "size_bytes": 39936,
-          "sha256": "377660D5AA0B3A03152E44BFABCBBCF82B77790A953EEA7150F0AAB63C793BC0"
+          "sha256": "377660D5AA0B3A03152E44BFABCBBCF82B77790A953EEA7150F0AAB63C793BC0",
+          "size_bytes": 39936
         },
         {
           "path": "LC2LightningEnhancePlatePanel.dll",
-          "size_bytes": 23040,
-          "sha256": "CD23E449E51DDE6A4C0A94CCDE4502BE2892109776BA5C053A2DDAED8324A924"
+          "sha256": "CD23E449E51DDE6A4C0A94CCDE4502BE2892109776BA5C053A2DDAED8324A924",
+          "size_bytes": 23040
         },
         {
           "path": "LC2LightlingSystemUpgradePanel.dll",
@@ -250,9 +260,19 @@
           "path": "LC2LightlingSystemUpgradeV2.6.1.dll",
           "sha256": "4717EFC679E1DBFA71F24E906552BFB6AD3D9DA1FFBAB049519A5B6FDE651C5B",
           "size_bytes": 79360
+        },
+        {
+          "path": "LC2电花流派增强方案V2.7.2.dll",
+          "sha256": "5EBBE8F407D5EF1C298F79F46B02FC7CE6C872B5F631535F97A826DA9A54C993",
+          "size_bytes": 44032
+        },
+        {
+          "path": "LC2雷击流派增强方案V2.7.2.dll",
+          "sha256": "7238FDC3DAEFB27EA3EF5F75EB3822F0F3083943447CA8D5DED02613FF778E61",
+          "size_bytes": 73216
         }
       ],
-      "redistribution_status": "maintainer_selected_for_1.9.0_group_2026-10-11",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
       "provides": [
         "lc2lightningenhanceplatev1.0.1.dll",
         "lc2lightningenhanceplatev1.1.0.dll",
@@ -434,7 +454,9 @@
       ],
       "provides": [
         "LC2DemonInvasion.dll"
-      ]
+      ],
+      "compat_status": "outdated_1201",
+      "compat_reason": "12/1 游戏版本移除了 BossRoomConfigData.bossEntityIDList，当前版本暂不可用，待原作者更新。"
     },
     {
       "id": "brain-core-boost",
@@ -743,25 +765,34 @@
     {
       "id": "damage-meter",
       "sort_priority": 700,
-      "source": "失落城堡2伤害统计v1.6.4-逐房强制官方校准修正版.dll",
-      "primary": "失落城堡2伤害统计v1.6.4-逐房强制官方校准修正版.dll",
+      "source": "鱼塘涌泉的雷霆整合包4.0（不掉帧版）.zip",
+      "primary": "失落城堡2伤害统计v1.77-接口兼容修复版.dll",
       "name": "游戏内伤害统计",
-      "version": "1.6.4",
+      "version": "1.77",
       "author": "水生凛凛",
-      "summary": "在游戏内按玩家显示独立伤害统计，并逐房使用官方数据校准",
-      "usage_hint": "安装后重启游戏生效；支持联机玩家分列，该 MOD 的游戏内界面与盒子战斗统计相互独立。",
+      "summary": "在游戏画面内显示队伍 1P–4P 实时伤害统计，支持鼠标拖动与缩放",
+      "usage_hint": "安装后重启游戏自动生效，支持联机玩家分列显示与鼠标拖动位置；1.77 为接口兼容修复版，可在配置文件调节刷新间隔与透明度。",
       "hotkeys": [],
-      "author_source": "DLL 内嵌界面署名；QQ 上传者听（2026-08-29）",
+      "author_source": "1.77 DLL 内嵌署名“作者：水生凛凛”",
       "superseded_files": [
         {
           "path": "失落城堡2伤害统计v1.5.1.dll",
           "sha256": "64677F4DBEA9316911862D68A09B67615C1CA1B8BC7742A0108D0CC7D579A8D6",
           "size_bytes": 59392
+        },
+        {
+          "path": "失落城堡2伤害统计v1.6.4-逐房强制官方校准修正版.dll",
+          "sha256": "915764422A72CE28D268BC19CDF794E781132F3A732EFE4004780EB5A3875A11",
+          "size_bytes": 59392
         }
       ],
       "provides": [
         "失落城堡2伤害统计v1.6.4-逐房强制官方校准修正版.dll"
-      ]
+      ],
+      "include": [
+        "失落城堡2伤害统计v1.77-接口兼容修复版.dll"
+      ],
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
     },
     {
       "id": "chest-drop-enhancement",
@@ -970,27 +1001,27 @@
     {
       "id": "room-prefix",
       "sort_priority": 810,
-      "source": "自定义房间前缀mod.7z",
+      "source": "自定义房间前缀（基于刺心 修改 保留违禁词系统） (1).zip",
       "primary": "LC2RoomPrefix.dll",
       "name": "自定义房间前缀",
-      "version": "1.3.0",
+      "version": "1.3.16",
       "author": "社区修改（基于刺心版本）",
-      "summary": "调整联机房间的名称前缀",
-      "usage_hint": "安装后重启游戏，按 Alt+1 打开房间前缀设置。",
+      "summary": "自定义联机房间名前缀，保留违禁词过滤系统",
+      "usage_hint": "安装后重启游戏，按 Alt+1 打开前缀编辑窗口；标题下方提示行可控制总开关。",
       "hotkeys": [
         "Alt+1"
       ],
       "panel_hotkey": "Alt+1",
-      "author_source": "来源文件名与随包说明；2026-10-11原包说明、DLL元数据和作者提供截图核对。",
+      "author_source": "1.3.16 原包说明与基于刺心版本修改署名",
       "include": [
         "LC2RoomPrefix.dll"
       ],
-      "redistribution_status": "maintainer_selected_for_1.9.0_group_2026-10-11",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
       "superseded_files": [
         {
           "path": "LC2RoomPrefix.dll",
-          "sha256": "D78C7182039A181423958F4D2220249852EED90D34E2CE3508B3CABC7E573784",
-          "size_bytes": 32768
+          "sha256": "77E2FE026F381E0C5E99D065F9BDA80E566CE58E40EE3B34ECD883D9FB2FCF39",
+          "size_bytes": 26112
         }
       ],
       "provides": [
@@ -1138,22 +1169,32 @@
     },
     {
       "id": "niya-summon",
-      "source": "召唤大师蒂兔V3.0 使用前需查看说明书.rar",
+      "source": "鱼塘涌泉的雷霆整合包4.0（不掉帧版）.zip",
       "include": [
-        "NiyaSummonV2召唤尼娅.dll"
+        {
+          "source": "魔能机甲穿梭时空，驾驶员尼娅报道！NiyaSummon.dll",
+          "target": "NiyaSummonV2召唤尼娅.dll"
+        }
       ],
       "primary": "NiyaSummonV2召唤尼娅.dll",
       "name": "恶魔士兵契约召唤尼娅",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "author": "兔子王お",
       "sort_priority": 500,
-      "summary": "持有恶魔士兵契约时召唤并维护尼娅同伴",
-      "usage_hint": "安装后重启游戏，由房主或单机持有恶魔士兵契约触发；来源说明称客机无需安装。与大召唤师等同类功能建议分开使用，本工具箱尚未实战验证。",
+      "summary": "持有增援发信仪时后台自动召唤并维护尼娅机甲，补全伤害飘字",
+      "usage_hint": "安装后重启游戏自动生效（纯后台维护，无独立面板）；持有增援发信仪后自动召唤尼娅，离线或离身时自动重召。",
       "hotkeys": [],
-      "author_source": "3.0说明书署名兔子王、作者提供群文件截图；BepInPlugin local.lc2.niyasummon.v2 1.0.0",
-      "redistribution_status": "maintainer_selected_for_1.7.7_2026-09-08",
+      "author_source": "2.0.0 BepInPlugin 元数据与兔子王お系列署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
       "provides": [
         "niyasummonv2召唤尼娅.dll"
+      ],
+      "superseded_files": [
+        {
+          "path": "NiyaSummonV2召唤尼娅.dll",
+          "sha256": "8C5F876C1DE1BA7B4D34B95D614397A6BB898FB1A5FF60EDCA31AC5DD05342EF",
+          "size_bytes": 31744
+        }
       ]
     },
     {
@@ -1228,28 +1269,26 @@
       "usage_hint": "按原包说明逐级合成，三个组件一起安装。原说明要求不要用于构筑玩法；与火龙增强方案分别使用。测试版效果尚未实战验证。",
       "hotkeys": [],
       "author_source": "2026-09-12截图上传者啊这；原包必看说明和组合包测试v1.1标签，内部插件分别为1.8.7/1.8.7/1.5.0。",
-      "redistribution_status": "maintainer_selected_for_1.7.9_group_2026-09-13"
+      "redistribution_status": "maintainer_selected_for_1.7.9_group_2026-09-13",
+      "compat_status": "outdated_1201",
+      "compat_reason": "12/1 游戏版本移除了 EntityDataAssetMgr.LoadEntityAssetByID，当前版本暂不可用，待原作者更新。"
     },
     {
       "id": "dual-blades-overhaul",
       "sort_priority": 182,
-      "source": "LC2双刀职业增强方案V1.1.0[客机正常生效].zip",
-      "primary": "LC2DualBladesOverhaulV1.1.0.dll",
+      "source": "LC2双刀职业增强V2.0.0.zip",
+      "primary": "LC2双刀职业增强V2.0.0.dll",
       "include": [
-        "LC2DualBladesOverhaulPanle.dll",
-        "LC2DualBladesOverhaulV1.1.0.dll"
+        "LC2双刀职业增强V2.0.0.dll"
       ],
       "name": "双刀流派增强",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "author": "脆毛肚",
-      "summary": "调整双刀连击与刻印效果，更新客机生效方案",
-      "usage_hint": "安装后重启游戏，按 F8 打开配置面板。主插件与面板成对安装；客机效果按原说明，工具箱未逐项实战验证。",
-      "hotkeys": [
-        "F8"
-      ],
-      "author_source": "2026-09-12截图上传者脆毛肚；两个BepInPlugin均1.0.0，面板程序集引用主插件，内嵌F8与功能配置说明。；2026-10-11原包说明、DLL元数据和作者提供截图核对。",
-      "redistribution_status": "maintainer_selected_for_1.9.0_group_2026-10-11",
-      "panel_hotkey": "F8",
+      "summary": "强化刀锋战士与利刃舞女刻印连击机制，支持客机伤害补发",
+      "usage_hint": "安装后重启游戏自动生效，无独立快捷键面板。2.0.0 精简为单文件，刀锋战士连击上限 +2 且按点数增攻，利刃舞女移动积蓄连击并提升移速。",
+      "hotkeys": [],
+      "author_source": "2.0.0 随包更新日志与脆毛肚系列署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
       "superseded_files": [
         {
           "path": "LC2DualBladesOverhaulPanle.dll",
@@ -1260,6 +1299,16 @@
           "path": "LC2DualBladesOverhaulV1.0.0.dll",
           "sha256": "04E32BF33DFD632EFEF6F3C55804C6AFA52DBFDD07A23C415769AFB76E432D23",
           "size_bytes": 28160
+        },
+        {
+          "path": "LC2DualBladesOverhaulPanle.dll",
+          "sha256": "E602CD855017D803389B94BEFA857E73C84E585636A4978069DC17EB40B4E03F",
+          "size_bytes": 19456
+        },
+        {
+          "path": "LC2DualBladesOverhaulV1.1.0.dll",
+          "sha256": "4831575C70017601231CEAF53FF68957FDD30D4DEB596978DE2CF48279B7E520",
+          "size_bytes": 23040
         }
       ],
       "provides": [
@@ -1326,7 +1375,9 @@
           "sha256": "9DB7675D86935E3033FBF014FC260D21DDC78D837C493F4F0DD256C9A869DA4C",
           "size_bytes": 258048
         }
-      ]
+      ],
+      "compat_status": "outdated_1201",
+      "compat_reason": "12/1 游戏版本移除了 CreatureRuntimeData.ApplyPendingNetworkHpDamageNow，当前版本暂不可用，待原作者更新。"
     },
     {
       "id": "master-craftsman-cannon",
@@ -1405,23 +1456,30 @@
     },
     {
       "id": "ice-system-enhancement",
-      "source": "LC2冰系流派增强方案V1.0.4[修BUG].zip",
+      "source": "鱼塘涌泉的雷霆整合包4.0（不掉帧版）.zip",
       "include": [
-        "LC2冰系流派增强方案V1.0.4.dll"
+        "LC2冰系流派增强方案V1.0.5.dll"
       ],
-      "primary": "LC2冰系流派增强方案V1.0.4.dll",
+      "primary": "LC2冰系流派增强方案V1.0.5.dll",
       "sort_priority": 310,
-      "version": "1.0.4",
+      "version": "1.0.5",
       "name": "冰系流派增强",
       "author": "脆毛肚",
-      "summary": "调整冰系宝藏、冰附魔与护盾联动，包含叠层和木桩异常修复",
-      "usage_hint": "安装后重启游戏，在 config 中调整参数；与旧冰封魔杖附魔插件二选一。",
+      "summary": "增强冰系法杖与冰灵相关流派表现，自动协调血量钳制客机伤害补发",
+      "usage_hint": "安装后重启游戏自动生效；1.0.5 检测到血量钳制模组时自动停用重复的客机伤害补发，避免叠算。",
       "hotkeys": [],
-      "author_source": "作者提供2026-10-11截图与原包说明；上传者只作为来源线索，明确未知作者不补造署名。",
-      "redistribution_status": "maintainer_selected_for_1.9.0_group_2026-10-11",
+      "author_source": "1.0.5 DLL 与脆毛肚冰系系列署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
       "provides": [
         "LC2冰系流派增强方案V1.0.4.dll",
         "effect:icebound-wand-enchantment"
+      ],
+      "superseded_files": [
+        {
+          "path": "LC2冰系流派增强方案V1.0.4.dll",
+          "sha256": "EA35F9181F81D0CE55B11F3A7054CB00FFE673A42E6C205F7357622EB177356C",
+          "size_bytes": 59392
+        }
       ]
     },
     {
@@ -1511,20 +1569,27 @@
     },
     {
       "id": "boss-hpbar-steady",
-      "source": "修复BOSS血条蹦迪V2.1.1[修BUG].zip",
+      "source": "修复BOSS血条蹦迪V2.3.0[新版本兼容].zip",
       "include": [
-        "LC2血量钳制与延迟撤销V2.1.1.dll"
+        "LC2血量钳制与延迟撤销V2.3.0.dll"
       ],
-      "primary": "LC2血量钳制与延迟撤销V2.1.1.dll",
+      "primary": "LC2血量钳制与延迟撤销V2.3.0.dll",
       "sort_priority": 360,
-      "version": "2.1.1",
+      "version": "2.3.0",
       "name": "Boss 血条回弹修正",
       "author": "脆毛肚",
-      "summary": "调整怪物血量快照与护盾显示，减少旧同步导致的血条回弹",
-      "usage_hint": "安装后重启游戏。这会改变伤害与血量同步处理；先单独试用，与其他网络伤害/血量修改的组合未实战核验。",
+      "summary": "修正联机高频高伤害下 Boss 血条回弹与延迟显示，支持客机生效",
+      "usage_hint": "安装后重启游戏自动生效，无独立面板或快捷键。2.3.0 兼容新版游戏及脆毛肚雷系/冰系增强模组，并修复商店打假人异常。",
       "hotkeys": [],
-      "author_source": "作者提供2026-10-11截图与原包说明；上传者只作为来源线索，明确未知作者不补造署名。",
-      "redistribution_status": "maintainer_selected_for_1.9.0_group_2026-10-11"
+      "author_source": "2.3.0 随包更新日志与脆毛肚系列署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "superseded_files": [
+        {
+          "path": "LC2血量钳制与延迟撤销V2.1.1.dll",
+          "sha256": "620EBC76B319CD8842D086BEBD33290551783DAD87005B0E2B952DA1B9CD01BF",
+          "size_bytes": 11776
+        }
+      ]
     },
     {
       "id": "chaos-charge-fix",
@@ -1615,6 +1680,828 @@
       "hotkeys": [],
       "author_source": "作者提供2026-10-11截图与原包说明；上传者只作为来源线索，明确未知作者不补造署名。",
       "redistribution_status": "maintainer_selected_for_1.9.0_group_2026-10-11"
+    },
+    {
+      "id": "hex-body-core",
+      "sort_priority": 105,
+      "source": "海克斯锻体.dll",
+      "primary": "海克斯锻体.dll",
+      "include": [
+        "海克斯锻体.dll"
+      ],
+      "name": "海克斯锻体 · 主模组",
+      "version": "0.4.671",
+      "author": "懒虫桑",
+      "summary": "大型海克斯构筑与锻体玩法核心（含基础抽奖、公共结算与联机同步）",
+      "usage_hint": "安装后重启游戏生效（默认 F2 相关交互）。所有“海克斯锻体附属”均依赖本主模组；联机需与房主保持相同版本和已启用的附属组合。",
+      "hotkeys": [
+        "F2"
+      ],
+      "author_source": "海克斯锻体工具箱 v0.2.14 内嵌署名“作者：懒虫桑”与 BepInPlugin 0.4.671",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "needs_1201_live_test",
+      "compat_reason": "适配 12/1 新版游戏接口（含 SpineMorphPresetData），联机需全员版本对齐，建议实机验证。",
+      "suite_id": "hex-body",
+      "suite_role": "core"
+    },
+    {
+      "id": "hex-body-otherworld",
+      "sort_priority": 106,
+      "source": "海克斯锻体附属-异世界同伴.dll",
+      "primary": "海克斯锻体附属-异世界同伴.dll",
+      "include": [
+        "海克斯锻体附属-异世界同伴.dll"
+      ],
+      "name": "海克斯锻体附属 · 异世界同伴",
+      "version": "0.4.671",
+      "author": "懒虫桑",
+      "summary": "为海克斯锻体新增多位异世界同伴与专属技能机制",
+      "usage_hint": "需先安装“海克斯锻体 · 主模组”后生效；联机请与房主保持相同版本。",
+      "hotkeys": [
+        "F2"
+      ],
+      "author_source": "海克斯锻体工具箱 v0.2.14 模块目录（作者：懒虫桑）",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "needs_1201_live_test",
+      "compat_reason": "依赖海克斯锻体主模组，建议 12/1 新环境实机验证。",
+      "requires": [
+        "hex-body-core"
+      ],
+      "suite_id": "hex-body",
+      "suite_role": "addon"
+    },
+    {
+      "id": "hex-body-sin-trial",
+      "sort_priority": 107,
+      "source": "海克斯科技附属-诡谲恶罪试练.dll",
+      "primary": "海克斯科技附属-诡谲恶罪试练.dll",
+      "include": [
+        "海克斯科技附属-诡谲恶罪试练.dll"
+      ],
+      "name": "海克斯锻体附属 · 诡谲恶罪试练",
+      "version": "0.4.648",
+      "author": "懒虫桑",
+      "summary": "为海克斯锻体新增区域恶罪试练、难度词条与队伍同步界面",
+      "usage_hint": "需先安装“海克斯锻体 · 主模组”后生效；试练开启与抵消在游戏内由房主操作，联机需对齐版本。",
+      "hotkeys": [],
+      "author_source": "海克斯锻体工具箱 v0.2.14 模块目录（作者：懒虫桑）",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "needs_1201_live_test",
+      "compat_reason": "依赖海克斯锻体主模组，建议 12/1 新环境实机验证。",
+      "requires": [
+        "hex-body-core"
+      ],
+      "suite_id": "hex-body",
+      "suite_role": "addon"
+    },
+    {
+      "id": "hex-body-inscription",
+      "sort_priority": 108,
+      "source": "海克斯锻体附属-刻印强化.dll",
+      "primary": "海克斯锻体附属-刻印强化.dll",
+      "include": [
+        "海克斯锻体附属-刻印强化.dll"
+      ],
+      "name": "海克斯锻体附属 · 刻印强化",
+      "version": "0.4.646",
+      "author": "懒虫桑",
+      "summary": "为海克斯锻体新增刻印强化大师、18 项武器刻印强化及 9 项通用强化",
+      "usage_hint": "需先安装“海克斯锻体 · 主模组”后生效；进入关卡时按手上武器类型与已激活刻印触发强化。",
+      "hotkeys": [],
+      "author_source": "海克斯锻体工具箱 v0.2.14 模块目录（作者：懒虫桑）",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "needs_1201_live_test",
+      "compat_reason": "依赖海克斯锻体主模组，建议 12/1 新环境实机验证。",
+      "requires": [
+        "hex-body-core"
+      ],
+      "suite_id": "hex-body",
+      "suite_role": "addon"
+    },
+    {
+      "id": "hex-body-curse-reverse",
+      "sort_priority": 109,
+      "source": "海克斯锻体附属-诅咒宝藏反转.dll",
+      "primary": "海克斯锻体附属-诅咒宝藏反转.dll",
+      "include": [
+        "海克斯锻体附属-诅咒宝藏反转.dll"
+      ],
+      "name": "海克斯锻体附属 · 诅咒宝藏反转",
+      "version": "0.4.635",
+      "author": "懒虫桑",
+      "summary": "为海克斯锻体新增诅咒宝藏反转购买与对应战斗收益",
+      "usage_hint": "需先安装“海克斯锻体 · 主模组”后生效；可在局内消耗资源激活诅咒反转效果。",
+      "hotkeys": [],
+      "author_source": "海克斯锻体工具箱 v0.2.14 模块目录（作者：懒虫桑）",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "needs_1201_live_test",
+      "compat_reason": "依赖海克斯锻体主模组，建议 12/1 新环境实机验证。",
+      "requires": [
+        "hex-body-core"
+      ],
+      "suite_id": "hex-body",
+      "suite_role": "addon"
+    },
+    {
+      "id": "hex-body-treasure",
+      "sort_priority": 110,
+      "source": "海克斯锻体附属-宝藏强化.dll",
+      "primary": "海克斯锻体附属-宝藏强化.dll",
+      "include": [
+        "海克斯锻体附属-宝藏强化.dll"
+      ],
+      "name": "海克斯锻体附属 · 宝藏强化",
+      "version": "0.4.634",
+      "author": "懒虫桑",
+      "summary": "为海克斯锻体新增冰系/雷击等宝藏二选一强化效果",
+      "usage_hint": "需先安装“海克斯锻体 · 主模组”后生效；获得对应宝藏后可消耗魔铁锭强化。",
+      "hotkeys": [],
+      "author_source": "海克斯锻体工具箱 v0.2.14 模块目录（作者：懒虫桑）",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "needs_1201_live_test",
+      "compat_reason": "依赖海克斯锻体主模组，建议 12/1 新环境实机验证。",
+      "requires": [
+        "hex-body-core"
+      ],
+      "suite_id": "hex-body",
+      "suite_role": "addon"
+    },
+    {
+      "id": "hex-body-lord-anger",
+      "sort_priority": 111,
+      "source": "海克斯锻体附属-领主之怒.dll",
+      "primary": "海克斯锻体附属-领主之怒.dll",
+      "include": [
+        "海克斯锻体附属-领主之怒.dll"
+      ],
+      "name": "海克斯锻体附属 · 领主之怒",
+      "version": "0.4.650",
+      "author": "懒虫桑",
+      "summary": "为海克斯锻体新增领主之怒难度档位、幸运值、意向设置与关联奖池奖励",
+      "usage_hint": "需先安装“海克斯锻体 · 主模组”后生效；难度档位与意向可在游戏内设置。",
+      "hotkeys": [],
+      "author_source": "海克斯锻体工具箱 v0.2.14 模块目录（作者：懒虫桑）",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "needs_1201_live_test",
+      "compat_reason": "依赖海克斯锻体主模组，建议 12/1 新环境实机验证。",
+      "requires": [
+        "hex-body-core"
+      ],
+      "suite_id": "hex-body",
+      "suite_role": "addon"
+    },
+    {
+      "id": "rune-slash-bleed",
+      "sort_priority": 145,
+      "source": "[原创流血斩击]LC2斩击与流血增强V2.3.2.zip",
+      "primary": "LC2斩击与流血增强V2.3.2.dll",
+      "include": [
+        "LC2斩击与流血增强V2.3.2.dll"
+      ],
+      "name": "斩击与流血增强（血斩）",
+      "version": "2.3.2",
+      "author": "脆毛肚",
+      "summary": "原创流血斩击流派重做与无形之刃、审判沙漏、红刃斧等宝藏增强",
+      "usage_hint": "安装后重启游戏生效，仅本地个人生效且不限房主/客机（快捷键 Alt+C / F2）；安装新版前请先移除旧版“流血旧版复原”。",
+      "hotkeys": [
+        "Alt+C",
+        "F2"
+      ],
+      "author_source": "2.3.2 随包更新公告署名“脆毛肚”",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "needs_1201_live_test",
+      "compat_reason": "引用 12/1 新版漂字渲染接口（FloatingWordGpuRenderer），建议新环境实机验证。"
+    },
+    {
+      "id": "camp-black-market",
+      "sort_priority": 146,
+      "source": "营地商店武器出售格增加-最终版v2.1.14（5选1+词条等级提升+锁定刷新）.zip",
+      "primary": "LC2BlackMarket.dll",
+      "include": [
+        "LC2BlackMarket.dll"
+      ],
+      "name": "营地黑市武器 5 选 1（锁定刷新）",
+      "version": "2.1.14",
+      "author": "Ciel",
+      "summary": "将营地哥布林黑市武器出售位扩展为 5 选 1，支持词条提升与锁定刷新",
+      "usage_hint": "安装后重启游戏生效（本地安装即可）；在营地黑市按武器技能键可锁定 1 把武器刷新，5 个武器位共享原版限购计数。",
+      "hotkeys": [],
+      "author_source": "2.1.14 DLL 日志“by Ciel”与随包说明署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
+    },
+    {
+      "id": "treasure-drop-weight",
+      "sort_priority": 147,
+      "source": "LC2宝藏权重揭示V1.3.0[查看隐藏权重].zip",
+      "primary": "LC2宝藏权重揭示V1.3.0.dll",
+      "include": [
+        "LC2宝藏权重揭示V1.3.0.dll"
+      ],
+      "name": "宝藏权重揭示",
+      "version": "1.3.0",
+      "author": "脆毛肚",
+      "summary": "实时监测显性/隐性宝藏权重、计算掉落池偏向并在卡片显示隐藏权重",
+      "usage_hint": "安装后重启游戏，按 F8 打开权重面板并支持输入宝藏名反查前置宝藏；若与按键显示器 F8 冲突可在按键设置或配置文件改键。",
+      "hotkeys": [
+        "F8"
+      ],
+      "author_source": "1.3.0 DLL 内嵌署名“Presented By 脆毛肚”与随包更新日志",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "needs_1201_live_test",
+      "panel_hotkey": "F8",
+      "compat_reason": "使用运行时字段反射读取隐藏权重，建议 12/1 新环境实机验证。"
+    },
+    {
+      "id": "team-stats",
+      "sort_priority": 148,
+      "source": "查队友背包v1.4测试版.zip",
+      "primary": "LC2TeamStats.dll",
+      "include": [
+        "LC2TeamStats.dll"
+      ],
+      "name": "查队友背包与状态面板",
+      "version": "1.4.0",
+      "author": "茶橘柚",
+      "summary": "在游戏内查看队友血量、资源、背包物品、刻印、灵魂石与炼金（带图标与播报）",
+      "usage_hint": "安装后重启游戏，默认按 F6 打开/关闭面板（可拖动并折叠分区）；与“玩家实时属性”等同为 F6 的面板建议错开按键。",
+      "hotkeys": [
+        "F6"
+      ],
+      "author_source": "1.4.0 DLL 与随包说明署名“作者：茶橘柚”",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok",
+      "panel_hotkey": "F6"
+    },
+    {
+      "id": "pinned-first-inscription",
+      "sort_priority": 149,
+      "source": "第一刻印常驻.rar",
+      "primary": "第一刻印常驻.dll",
+      "include": [
+        "第一刻印常驻.dll"
+      ],
+      "name": "第一刻印常驻",
+      "version": "1.0.0",
+      "author": "社区未署名",
+      "summary": "让每类武器的第一套刻印始终常驻生效，选择第二/三套时自动叠加第一套",
+      "usage_hint": "安装后重启游戏自动生效，无快捷键；仅作用于本地角色且不修改存档，启动时会自动核验补丁完整性。",
+      "hotkeys": [],
+      "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
+    },
+    {
+      "id": "ethereal-toolbox",
+      "sort_priority": 150,
+      "source": "鱼塘涌泉的雷霆整合包4.0（不掉帧版）.zip",
+      "primary": "EtherealToolbox.dll",
+      "include": [
+        "EtherealToolbox.dll",
+        "UniverseLib.IL2CPP.Interop.dll"
+      ],
+      "name": "虚灵工具箱（局内配装与材料面板）",
+      "version": "1.3.5",
+      "author": "社区未署名",
+      "summary": "游戏内提供材料、物品、灵魂石、流派配置导入导出与武器附魔五大面板",
+      "usage_hint": "安装后重启游戏，按 F10 呼出/隐藏主界面（随包携带 UniverseLib 依赖）；若与火龙增强 F10 冲突请错开按键。",
+      "hotkeys": [
+        "F10"
+      ],
+      "author_source": "鱼塘整合包内 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "needs_1201_live_test",
+      "panel_hotkey": "F10",
+      "compat_reason": "依赖 UniverseLib 局内渲染，建议 12/1 新环境实机验证。"
+    },
+    {
+      "id": "midrun-inscription-switch",
+      "sort_priority": 520,
+      "source": "冒险途中更换或开启多刻印.zip",
+      "primary": "多刻印更换.dll",
+      "include": [
+        "多刻印更换.dll"
+      ],
+      "name": "冒险途中更换或开启多刻印",
+      "version": "1.0.0",
+      "author": "社区未署名",
+      "summary": "在冒险关卡途中随时切换或同时开启多个灵魂刻印",
+      "usage_hint": "安装后进入冒险，按 K+Y 打开控制面板（辅助诊断键 F7）；与“全刻印全共鸣”或“第一刻印常驻”建议择一使用。",
+      "hotkeys": [
+        "K+Y",
+        "F7"
+      ],
+      "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
+    },
+    {
+      "id": "midrun-weapon-pool",
+      "sort_priority": 521,
+      "source": "冒险途中更换武器干涉.zip",
+      "primary": "LC2冒险中武器干涉.dll",
+      "include": [
+        "LC2冒险中武器干涉.dll"
+      ],
+      "name": "冒险途中武器掉落干涉",
+      "version": "0.1.2",
+      "author": "社区未署名",
+      "summary": "在关卡途中动态勾选本机想要的武器掉落类型白名单",
+      "usage_hint": "安装后按 F8 打开面板，按数字键 1–9 勾选武器类型，0 全开，R 还原，仅影响自身掉落；注意避免与其他 F8 面板冲突。",
+      "hotkeys": [
+        "F8"
+      ],
+      "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok",
+      "panel_hotkey": "F8"
+    },
+    {
+      "id": "hp-multiplier",
+      "sort_priority": 522,
+      "source": "血量加倍（修正版）+血量显示.zip",
+      "primary": "LC2HpMultiplier_v1.0.0.dll",
+      "include": [
+        "LC2HpMultiplier_v1.0.0.dll"
+      ],
+      "name": "怪物血量分关倍率",
+      "version": "1.0.0",
+      "author": "社区未署名",
+      "summary": "按第 1–6 大关分别调节小怪与首领血量倍率（关闭自动还原，可选血量显示）",
+      "usage_hint": "安装后按 Alt+4 打开调节面板（与同快捷键模组并存时请注意冲突）；若已启用工具箱内置血条，可在面板关闭重复血量显示。",
+      "hotkeys": [
+        "Alt+4"
+      ],
+      "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok",
+      "panel_hotkey": "Alt+4"
+    },
+    {
+      "id": "chest-multiplier",
+      "sort_priority": 523,
+      "source": "宝箱加倍（修正普通宝箱+BOSS宝箱相互独立）.zip",
+      "primary": "LC2宝箱加倍_v1.0.0.dll",
+      "include": [
+        "LC2宝箱加倍_v1.0.0.dll"
+      ],
+      "name": "普通与首领宝箱独立加倍",
+      "version": "1.0.0",
+      "author": "社区未署名",
+      "summary": "分别独立设置普通宝箱（含诅咒箱/祭坛）与首领宝箱的多倍开箱掉落次数",
+      "usage_hint": "安装后按 Alt+5 打开面板，分别启用并调整普通宝箱与首领宝箱倍数；联机以房主为准。",
+      "hotkeys": [
+        "Alt+5"
+      ],
+      "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok",
+      "panel_hotkey": "Alt+5"
+    },
+    {
+      "id": "start-backpack-drop",
+      "sort_priority": 524,
+      "source": "LC2开局掉落背包或每关第一个房间掉落，快捷键alt+4_v1.0.0.dll",
+      "primary": "LC2开局掉落背包_v1.0.0.dll",
+      "include": [
+        {
+          "source": "LC2开局掉落背包或每关第一个房间掉落，快捷键alt+4_v1.0.0.dll",
+          "target": "LC2开局掉落背包_v1.0.0.dll"
+        }
+      ],
+      "name": "开局或每关首房掉落背包",
+      "version": "1.0.0",
+      "author": "社区未署名",
+      "summary": "进入第一关或每关入口房时自动掉落背包扩充口袋，支持数量与队友私有设置",
+      "usage_hint": "安装后按 Alt+4 打开面板调节数量、是否仅首关与队友私有掉落；联机世界掉落需由房主启用，注意 Alt+4 快捷键冲突。",
+      "hotkeys": [
+        "Alt+4"
+      ],
+      "author_source": "来源 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok",
+      "panel_hotkey": "Alt+4"
+    },
+    {
+      "id": "stage-shop-optimizer",
+      "sort_priority": 525,
+      "source": "LC2关卡商店优化_v1.4.1【修复重复出紫】【alt+4】必出两个高级宝藏+5村传说武器防具+独立开关.dll",
+      "primary": "LC2关卡商店优化_v1.4.1.dll",
+      "include": [
+        {
+          "source": "LC2关卡商店优化_v1.4.1【修复重复出紫】【alt+4】必出两个高级宝藏+5村传说武器防具+独立开关.dll",
+          "target": "LC2关卡商店优化_v1.4.1.dll"
+        }
+      ],
+      "name": "关卡商店优化（5 村传说与双高级宝藏）",
+      "version": "1.4.1",
+      "author": "社区未署名",
+      "summary": "让 Boss 前宝藏房前两个必出 90 魂晶高级宝藏、5 村商店武器防具必出传说（可独立开关）",
+      "usage_hint": "安装后按 Alt+4 打开独立开关面板；修复重复出紫问题，注意与其他 Alt+4 模组快捷键冲突。",
+      "hotkeys": [
+        "Alt+4"
+      ],
+      "author_source": "来源 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok",
+      "panel_hotkey": "Alt+4"
+    },
+    {
+      "id": "medic-dragon-rescue",
+      "sort_priority": 526,
+      "source": "LC2医龙救援_v1.5.0（有BUG请反馈）.dll",
+      "primary": "LC2医龙救援_v1.5.0.dll",
+      "include": [
+        {
+          "source": "LC2医龙救援_v1.5.0（有BUG请反馈）.dll",
+          "target": "LC2医龙救援_v1.5.0.dll"
+        }
+      ],
+      "name": "医龙救援平衡（测试）",
+      "version": "1.5.0",
+      "author": "社区未署名",
+      "summary": "无医龙也可举起救援（读条拉长 1.5–2 倍），真医龙救人额外掉落 8 魂晶碎粒",
+      "usage_hint": "安装后按 Alt+4 打开配置面板（来源标记为测试/有 BUG 请反馈）；注意与其他 Alt+4 模组快捷键冲突。",
+      "hotkeys": [
+        "Alt+4"
+      ],
+      "author_source": "来源 DLL 与说明未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok",
+      "panel_hotkey": "Alt+4"
+    },
+    {
+      "id": "wolf-axe-smooth",
+      "sort_priority": 527,
+      "source": "LC2狼刃斧动作优化，延长变身后放技能无敌时长，快捷键alt+4_v1.1.0.dll",
+      "primary": "LC2狼刃斧动作优化_v1.1.0.dll",
+      "include": [
+        {
+          "source": "LC2狼刃斧动作优化，延长变身后放技能无敌时长，快捷键alt+4_v1.1.0.dll",
+          "target": "LC2狼刃斧动作优化_v1.1.0.dll"
+        }
+      ],
+      "name": "狼刃斧动作优化",
+      "version": "1.1.0",
+      "author": "社区未署名",
+      "summary": "延长狼人形态下释放技能时的无敌时长，可按秒自定义",
+      "usage_hint": "安装后按 Alt+4 打开面板调节无敌时长；注意与其他 Alt+4 模组快捷键冲突。",
+      "hotkeys": [
+        "Alt+4"
+      ],
+      "author_source": "来源 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok",
+      "panel_hotkey": "Alt+4"
+    },
+    {
+      "id": "torrent-katana-smooth",
+      "sort_priority": 528,
+      "source": "LC2激流拾贰式动作优化_修复收刀，普攻可释放技能，快捷键alt+4v1.9.1.dll",
+      "primary": "LC2激流拾贰式动作优化_v1.9.1.dll",
+      "include": [
+        {
+          "source": "LC2激流拾贰式动作优化_修复收刀，普攻可释放技能，快捷键alt+4v1.9.1.dll",
+          "target": "LC2激流拾贰式动作优化_v1.9.1.dll"
+        }
+      ],
+      "name": "激流拾贰式动作优化",
+      "version": "1.9.1",
+      "author": "社区未署名",
+      "summary": "修复激流拾贰式收刀衔接并支持普攻期间强制释放爆铳闪，兼容 1P–4P",
+      "usage_hint": "安装后按 Alt+4 打开连招参数面板；仅对激流拾贰式生效，注意与其他 Alt+4 模组快捷键冲突。",
+      "hotkeys": [
+        "Alt+4"
+      ],
+      "author_source": "来源 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok",
+      "panel_hotkey": "Alt+4"
+    },
+    {
+      "id": "evil-spirit-fusion",
+      "sort_priority": 529,
+      "source": "超进化吧！孽者之石.zip",
+      "primary": "LC2孽者之石融合.dll",
+      "include": [
+        "LC2孽者之石融合.dll"
+      ],
+      "name": "孽者之石融合进化",
+      "version": "2.3.0",
+      "author": "社区未署名",
+      "summary": "支持孽者之石消耗元素素材融合进化并持久化存档形态，修复 4 村首领闪退",
+      "usage_hint": "安装后重启游戏自动生效，无独立快捷键面板；融合后效果实时继承。",
+      "hotkeys": [],
+      "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
+    },
+    {
+      "id": "ice-fire-dance-toggle",
+      "sort_priority": 530,
+      "source": "冰与火之舞优化.zip",
+      "primary": "LC2冰与火之舞_形态切换.dll",
+      "include": [
+        "LC2冰与火之舞_形态切换.dll"
+      ],
+      "name": "冰与火之舞闪避切形态",
+      "version": "0.1.0",
+      "author": "社区未署名",
+      "summary": "使用双刀“冰与火之舞”时按闪避键即时翻转火/冰技能形态",
+      "usage_hint": "安装后重启游戏自动生效，无独立面板；默认火形态，闪避键翻转形态且闪避动作照常。",
+      "hotkeys": [],
+      "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
+    },
+    {
+      "id": "furnace-lance-special",
+      "sort_priority": 531,
+      "source": "炉枪的爸爸叫炉大炮，哈哈，笑死我了.zip",
+      "primary": "LC2涡炉枪特殊攻击扩展.dll",
+      "include": [
+        "LC2涡炉枪特殊攻击扩展.dll"
+      ],
+      "name": "涡炉枪全攻击触发重击特效",
+      "version": "1.1.0",
+      "author": "社区未署名",
+      "summary": "让涡炉枪每一击均附加重击标记，触发所有特殊攻击联动宝藏效果",
+      "usage_hint": "安装后重启游戏自动生效，可在 BepInEx 配置中关闭总开关。",
+      "hotkeys": [],
+      "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
+    },
+    {
+      "id": "furnace-lance-overhaul",
+      "sort_priority": 532,
+      "source": "鱼塘涌泉的雷霆整合包4.0（不掉帧版）.zip",
+      "primary": "LC2涡炉枪职业增强V1.0.0.dll",
+      "include": [
+        "LC2涡炉枪职业增强V1.0.0.dll"
+      ],
+      "name": "涡炉枪职业增强",
+      "version": "1.0.0",
+      "author": "社区未署名",
+      "summary": "可调涡炉过载蒸汽启动下限，过载期间开炮视为武器技能攻击",
+      "usage_hint": "安装后重启游戏自动生效，可在配置文件调整高压阈值；检测到血量钳制模组时自动避免重复补发。",
+      "hotkeys": [],
+      "author_source": "鱼塘整合包内 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
+    },
+    {
+      "id": "element-crown-linkage",
+      "sort_priority": 533,
+      "source": "鱼塘涌泉的雷霆整合包4.0（不掉帧版）.zip",
+      "primary": "LC2元素皇冠联动.dll",
+      "include": [
+        "LC2元素皇冠联动.dll"
+      ],
+      "name": "元素皇冠与眼镜联动",
+      "version": "1.9.2",
+      "author": "社区未署名",
+      "summary": "强化元素皇冠与眼镜符文属性转化联动效果",
+      "usage_hint": "安装后重启游戏自动生效，无独立快捷键面板。",
+      "hotkeys": [],
+      "author_source": "鱼塘整合包内 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
+    },
+    {
+      "id": "treasure-enhance-mix",
+      "sort_priority": 534,
+      "source": "宝藏增强大杂烩（持续更新中）.zip",
+      "primary": "宝藏增强大杂烩.dll",
+      "include": [
+        "宝藏增强大杂烩.dll"
+      ],
+      "name": "宝藏增强大杂烩",
+      "version": "0.4.0",
+      "author": "社区未署名",
+      "summary": "同步增强多项被动宝藏（含绿蓝符文冰伤、幽能刃闪与移动回血回蓝等）",
+      "usage_hint": "安装后重启游戏自动生效，并在游戏内宝藏说明中追加新效果。",
+      "hotkeys": [],
+      "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
+    },
+    {
+      "id": "wood-katana-armory",
+      "sort_priority": 535,
+      "source": "木刀：我已掌握太刀的核心。其它太刀：木刀爸爸我们错了！求您收了神通吧！.zip",
+      "primary": "LC2木刀武装.dll",
+      "include": [
+        "LC2木刀武装.dll"
+      ],
+      "name": "木刀太刀武装（多招式融合）",
+      "version": "0.8.37",
+      "author": "社区未署名",
+      "summary": "为木刀融合幽斩、激流拾贰式、镰鼬切、邪灵村正等十余种太刀衍生招式",
+      "usage_hint": "安装后装备木刀即可按组合键触发各类太刀派生（闪避=幽斩，居合=激流拾贰式，空格+普攻=镰鼬切，技能=邪灵村正等）。",
+      "hotkeys": [],
+      "author_source": "来源包与说明未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
+    },
+    {
+      "id": "max-hp-lock-50",
+      "sort_priority": 536,
+      "source": "生命上限锁50%.rar",
+      "primary": "LC2FeverTweak.dll",
+      "include": [
+        "LC2FeverTweak.dll"
+      ],
+      "name": "生命上限锁定 50%（容错调整）",
+      "version": "2.3.0",
+      "author": "社区未署名",
+      "summary": "将虚灵梦魇与吸魂之楔的最高生命锁定由 65% 调整为 50%，同步放宽低血量宝藏触发线",
+      "usage_hint": "安装后重启游戏自动生效（诊断快捷键 F11 / F12），提升压血构筑容错率。",
+      "hotkeys": [
+        "F11",
+        "F12"
+      ],
+      "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
+    },
+    {
+      "id": "random-equipment",
+      "sort_priority": 537,
+      "source": "装备随机.zip",
+      "primary": "LC2RandomEquipment.dll",
+      "include": [
+        "LC2RandomEquipment.dll"
+      ],
+      "name": "装备与宝藏随机化",
+      "version": "2.0.0",
+      "author": "社区未署名",
+      "summary": "支持携带宝藏、奖励选择与铁匠锻造装备随机化，提供趣味随机挑战",
+      "usage_hint": "安装后重启游戏生效，按 F2 可触发相关随机交互。",
+      "hotkeys": [
+        "F2"
+      ],
+      "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
+    },
+    {
+      "id": "camp-cannon-anywhere",
+      "sort_priority": 538,
+      "source": "射！随时随地打炮就是爽！.zip",
+      "primary": "LC2营地大炮_Q加R.dll",
+      "include": [
+        "LC2营地大炮_Q加R.dll"
+      ],
+      "name": "随地召唤营地大炮",
+      "version": "1.1.0",
+      "author": "社区未署名",
+      "summary": "在可控制场景随时按 Q+R 召唤营地大炮发射自己（娱乐模组）",
+      "usage_hint": "安装后在游戏中同时按住 Q+R 触发营地大炮发射。",
+      "hotkeys": [
+        "Q+R"
+      ],
+      "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
+    },
+    {
+      "id": "smile-forever",
+      "sort_priority": 539,
+      "source": "即使战斗的时候，也别忘了保持微笑喔！.zip",
+      "primary": "LC2SmileForever.dll",
+      "include": [
+        "LC2SmileForever.dll"
+      ],
+      "name": "战斗持续微笑表情",
+      "version": "1.0.0",
+      "author": "社区未署名",
+      "summary": "让角色在战斗与移动中始终保持微笑表情包",
+      "usage_hint": "安装后在游戏中按 F2 开启或关闭持续微笑。",
+      "hotkeys": [
+        "F2"
+      ],
+      "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
+    },
+    {
+      "id": "werewolf-music",
+      "sort_priority": 540,
+      "source": "变身狼人时会播放狼吼（可以在游戏内关闭）.rar",
+      "primary": "LostCastle2.WolfMusic.dll",
+      "include": [
+        "LostCastle2.WolfMusic.dll"
+      ],
+      "name": "变身狼人播放狼吼音乐",
+      "version": "1.0.8",
+      "author": "懒虫桑",
+      "summary": "满月诅咒变身狼人时自动播放专属狼吼配乐，可在游戏内一键静音",
+      "usage_hint": "安装后重启游戏自动生效，游戏内提供开关按钮可随时开启/关闭狼人音乐并自动保存设置。",
+      "hotkeys": [],
+      "author_source": "海克斯锻体工具箱 OtherMods.json SHA-256 精确匹配（作者：懒虫桑）",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
+    },
+    {
+      "id": "flashing-color-name",
+      "sort_priority": 541,
+      "source": "动态+闪烁颜色名字（f8开启，速度尽量调低）.rar",
+      "primary": "flashing name.dll",
+      "include": [
+        "flashing name.dll"
+      ],
+      "name": "动态闪烁彩色昵称",
+      "version": "2.3.2",
+      "author": "社区未署名",
+      "summary": "为角色昵称添加火龙、彩虹、冰霜、糖果等动态流光渐变效果",
+      "usage_hint": "安装后按 F8 打开侧边设置面板（建议将刷新速度调低以兼顾帧率）；注意避免与按键显示器或其他 F8 面板冲突。",
+      "hotkeys": [
+        "F8"
+      ],
+      "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok",
+      "panel_hotkey": "F8"
+    },
+    {
+      "id": "cursed-coin-weight-ban",
+      "sort_priority": 542,
+      "source": "开局诅咒硬币+F4禁用权重.rar",
+      "primary": "开局诅咒硬币+F4禁用权重＋读取未知药水.dll",
+      "include": [
+        "开局诅咒硬币+F4禁用权重＋读取未知药水.dll"
+      ],
+      "name": "开局诅咒硬币与禁用权重",
+      "version": "3.4.0",
+      "author": "社区未署名",
+      "summary": "新开冒险自动发放被诅咒的硬币，支持按 F4 禁用掉落权重并读取未知药水",
+      "usage_hint": "安装后重启游戏生效，按 F4（或 INS）打开禁用权重控制；与“诅咒硬币”和“物品禁用[Freenix]”建议择一安装。",
+      "hotkeys": [
+        "F4",
+        "INS"
+      ],
+      "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok",
+      "panel_hotkey": "F4"
+    },
+    {
+      "id": "little-dinosaur-stage",
+      "sort_priority": 543,
+      "source": "小恐龙可带进关卡（测试版，有问题记得反馈）.rar",
+      "primary": "LostCastle2.LittleDinosaur.dll",
+      "include": [
+        "LostCastle2.LittleDinosaur.dll"
+      ],
+      "name": "小恐龙可带进关卡（测试版）",
+      "version": "1.0.0",
+      "author": "懒虫桑",
+      "summary": "将营地小恐龙带入战斗关卡同行，支持自定义聊天气泡语音",
+      "usage_hint": "安装后按 F3 打开语音自定义面板（进入战斗关卡后由房主生成，测试版）；与增强计划 F3 冲突时增强计划可改用 Shift+Q。",
+      "hotkeys": [
+        "F3"
+      ],
+      "author_source": "DLL 内嵌界面署名“作者：懒虫桑”",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok",
+      "panel_hotkey": "F3"
+    },
+    {
+      "id": "chaos-blade-stationary",
+      "sort_priority": 544,
+      "source": "诡谲剑盾加强-站定戳戳戳-脆毛肚.dll",
+      "primary": "诡谲剑盾加强-站定戳戳戳-脆毛肚.dll",
+      "include": [
+        "诡谲剑盾加强-站定戳戳戳-脆毛肚.dll"
+      ],
+      "name": "诡谲剑盾站定戳戳加强",
+      "version": "1.0.8",
+      "author": "脆毛肚",
+      "summary": "持有诡谲之刃提升 30% 攻速，开启武器技能进入站定普攻状态",
+      "usage_hint": "安装后重启游戏自动生效，无快捷键面板；首次点武器技能进入站定普攻状态，再点一次退出。",
+      "hotkeys": [],
+      "author_source": "来源文件名署名“脆毛肚”与 BepInPlugin 1.0.8",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
+    },
+    {
+      "id": "soul-inscription-limit",
+      "sort_priority": 545,
+      "source": "鱼塘涌泉的雷霆整合包4.0（不掉帧版）.zip",
+      "primary": "LostCastle2.SoulInscriptionLimit.dll",
+      "include": [
+        "LostCastle2.SoulInscriptionLimit.dll"
+      ],
+      "name": "灵魂刻印携带上限扩展",
+      "version": "0.2.0",
+      "author": "社区未署名",
+      "summary": "放宽同时激活灵魂刻印的数量限制，支持自由搭配多刻印",
+      "usage_hint": "安装后重启游戏自动生效，无快捷键面板；与“全刻印全共鸣”建议择一安装。",
+      "hotkeys": [],
+      "author_source": "鱼塘整合包内 DLL 未提供明确作者署名，统一标注为社区未署名",
+      "redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01",
+      "compat_status": "static_ok"
     }
   ]
 }

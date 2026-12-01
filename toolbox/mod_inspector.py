@@ -4,10 +4,13 @@ from dataclasses import dataclass
 import hashlib
 import json
 import logging
+import os
 from pathlib import Path, PurePosixPath
 import re
+import struct
 import subprocess
 from typing import Callable, Iterable
+import zipfile
 
 import dnfile
 
@@ -38,11 +41,42 @@ FRAMEWORK_MARKERS = {
     "bepinex/patchers",
     "bepinex/unhollowed",
 }
+DEFAULT_UNKNOWN_AUTHOR = "社区未署名"
+UNKNOWN_AUTHOR_TOKENS = {
+    "",
+    "未知",
+    "unknown",
+    "匿名",
+    "佚名",
+    "无",
+    "待确认",
+    "未署名",
+    "none",
+    "n/a",
+}
 MAX_ARCHIVE_MEMBERS = 512
+MAX_FOLDER_ENTRIES = 500
+MAX_FOLDER_DEPTH = 5
 MAX_PAYLOAD_FILES = 64
 MAX_MEMBER_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_PAYLOAD_BYTES = 128 * 1024 * 1024
 MOD_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+_BACKING_FIELD_PATTERN = re.compile(r"^(?:get|set)__([A-Za-z0-9_]+)_k__BackingField$")
+_GAME_SCOPE_NAMES = {
+    "LC2.Core",
+    "Assembly-CSharp",
+    "Hunter.UI",
+    "Hunter.Common",
+    "Hunter.Input",
+    "Hunter.Unity.Netcode",
+    "Hunter.Motion",
+    "Hunter.AI.FSM",
+    "Hunter.Localization",
+    "Hunter.HunterMono",
+    "Hunter.ObjectPath",
+    "Hunter.Platform",
+    "Hunter.Utils",
+}
 
 
 class ModInspectionError(ValueError):
@@ -69,6 +103,19 @@ class PayloadFile:
 
 
 @dataclass(frozen=True)
+class StaticDllPrecheck:
+    is_dotnet: bool
+    bepinex_flavor: str
+    plugin_guid: str | None
+    plugin_name: str | None
+    plugin_version: str | None
+    bepin_dependencies: tuple[str, ...]
+    missing_lc2_types: tuple[str, ...]
+    missing_lc2_members: tuple[str, ...]
+    warnings: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class ModDraft:
     source: Path
     source_kind: str
@@ -84,6 +131,13 @@ class ModDraft:
     manifest: dict[str, object] | None
     evidence: tuple[str, ...]
     warnings: tuple[str, ...]
+
+
+def normalize_author_name(value: object) -> str:
+    text = str(value).strip() if value is not None else ""
+    if text.casefold() in UNKNOWN_AUTHOR_TOKENS:
+        return DEFAULT_UNKNOWN_AUTHOR
+    return text
 
 
 def normalize_member_path(value: str) -> str:
@@ -161,6 +215,15 @@ def _decode_text(content: bytes) -> str:
         except (UnicodeDecodeError, LookupError):
             continue
     return content.decode("utf-8", errors="replace")
+
+
+def _decode_zip_member_name(info: zipfile.ZipInfo) -> str:
+    if info.flag_bits & 0x800:
+        return info.filename
+    try:
+        return info.filename.encode("cp437").decode("gb18030")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return info.filename
 
 
 def _binary_strings(content: bytes) -> str:
@@ -279,6 +342,209 @@ def _bepin_plugin_metadata(content: bytes) -> tuple[str, str, str] | None:
     return None
 
 
+def read_global_metadata_symbols(path: Path) -> frozenset[str]:
+    """Read null-terminated identifier symbols from Unity IL2CPP global-metadata.dat."""
+
+    raw = path.read_bytes()
+    if len(raw) < 64:
+        return frozenset()
+    magic, _version = struct.unpack_from("<II", raw, 0)
+    if magic != 0xFAB11BAF:
+        return frozenset()
+    header_ints = struct.unpack_from("<24I", raw, 8)
+    best_section = b""
+    for index in range(0, len(header_ints) - 1, 2):
+        offset = header_ints[index]
+        size = header_ints[index + 1]
+        if offset < 64 or size < 1024 or offset + size > len(raw):
+            continue
+        probe = raw[offset : min(offset + 4096, offset + size)]
+        if b"\x00<Module>\x00" in probe or b"LC2.Core\x00" in probe:
+            best_section = raw[offset : offset + size]
+            break
+    if not best_section:
+        return frozenset()
+    return frozenset(
+        token.decode("utf-8", errors="ignore")
+        for token in best_section.split(b"\x00")
+        if token
+    )
+
+
+def static_precheck_dll(
+    content: bytes,
+    *,
+    global_metadata_path: Path | None = None,
+    metadata_symbols: frozenset[str] | None = None,
+) -> StaticDllPrecheck:
+    """Fast static dnfile pre-check for flavor, plugin identity, and LC2 symbols."""
+
+    logger = logging.getLogger("dnfile.stream")
+    previous_level = logger.level
+    logger.setLevel(logging.ERROR)
+    try:
+        image = dnfile.dnPE(data=content)
+        if image.net is None or image.net.mdtables is None:
+            return StaticDllPrecheck(
+                is_dotnet=False,
+                bepinex_flavor="unknown",
+                plugin_guid=None,
+                plugin_name=None,
+                plugin_version=None,
+                bepin_dependencies=(),
+                missing_lc2_types=(),
+                missing_lc2_members=(),
+                warnings=("该 DLL 不是托管 .NET 程序集，可能不是 BepInEx 插件。",),
+            )
+        tables = image.net.mdtables
+        flavors: set[str] = set()
+        lc2_typerefs: dict[int, tuple[str, str, str]] = {}
+        if tables.TypeRef is not None:
+            for row_index, ref in enumerate(tables.TypeRef.rows, 1):
+                namespace = str(ref.TypeNamespace)
+                name = str(ref.TypeName)
+                if "BepInEx.Unity.IL2CPP" in namespace or "Il2CppInterop" in namespace:
+                    flavors.add("il2cpp")
+                elif "BepInEx.Unity.Mono" in namespace or (
+                    namespace == "BepInEx" and name == "BaseUnityPlugin"
+                ):
+                    flavors.add("mono")
+                scope_row = getattr(ref.ResolutionScope, "row", None)
+                scope = str(getattr(scope_row, "Name", "")) if scope_row is not None else ""
+                if scope in _GAME_SCOPE_NAMES or namespace.startswith(("LC2", "Hunter.")):
+                    full = f"{namespace}.{name}" if namespace else name
+                    lc2_typerefs[row_index] = (scope, full, name)
+
+        if "il2cpp" in flavors:
+            flavor = "il2cpp"
+        elif "mono" in flavors:
+            flavor = "mono"
+        else:
+            flavor = "unknown"
+
+        plugin_guid: str | None = None
+        plugin_name: str | None = None
+        plugin_version: str | None = None
+        deps: list[str] = []
+        if tables.CustomAttribute is not None:
+            for attribute in tables.CustomAttribute.rows:
+                constructor = getattr(attribute.Type, "row", None)
+                owner = getattr(getattr(constructor, "Class", None), "row", None)
+                owner_ns = str(getattr(owner, "TypeNamespace", ""))
+                owner_name = str(getattr(owner, "TypeName", ""))
+                if owner_ns != "BepInEx" or str(getattr(constructor, "Name", "")) != ".ctor":
+                    continue
+                data = attribute.Value.value_bytes()
+                if not data.startswith(b"\x01\x00"):
+                    continue
+                if owner_name == "BepInPlugin" and plugin_guid is None:
+                    try:
+                        offset = 2
+                        vals: list[str] = []
+                        for _ in range(3):
+                            val, offset = _read_serialized_string(data, offset)
+                            if not val:
+                                raise ValueError("empty")
+                            vals.append(val)
+                        plugin_guid, plugin_name, plugin_version = vals[0], vals[1], vals[2]
+                    except Exception:
+                        pass
+                elif owner_name == "BepInDependency":
+                    try:
+                        val, _offset = _read_serialized_string(data, 2)
+                        if val and val not in deps:
+                            deps.append(val)
+                    except Exception:
+                        pass
+
+        symbols = metadata_symbols
+        if symbols is None and global_metadata_path is not None and global_metadata_path.is_file():
+            try:
+                symbols = read_global_metadata_symbols(global_metadata_path)
+            except OSError:
+                symbols = None
+
+        missing_types: list[str] = []
+        missing_members: list[str] = []
+        if symbols:
+            for _row_index, (scope, full, short_name) in lc2_typerefs.items():
+                if short_name not in symbols:
+                    label = f"{scope}::{full}" if scope else full
+                    if label not in missing_types:
+                        missing_types.append(label)
+            if tables.MemberRef is not None:
+                for member in tables.MemberRef.rows:
+                    cls = getattr(member, "Class", None)
+                    table = getattr(cls, "table", None)
+                    if table is None or getattr(table, "name", "") != "TypeRef":
+                        continue
+                    t_index = getattr(cls, "row_index", -1)
+                    if t_index not in lc2_typerefs:
+                        continue
+                    member_name = str(member.Name)
+                    if member_name in {".ctor", ".cctor"}:
+                        continue
+                    backing = _BACKING_FIELD_PATTERN.match(member_name)
+                    if backing is not None:
+                        raw_field = f"<{backing.group(1)}>k__BackingField"
+                        if raw_field in symbols or backing.group(1) in symbols:
+                            continue
+                    if member_name.startswith(("get_", "set_")):
+                        prop = member_name[4:]
+                        if (
+                            member_name in symbols
+                            or prop in symbols
+                            or f"_{prop}" in symbols
+                            or f"m{prop}" in symbols
+                            or f"<{prop}>k__BackingField" in symbols
+                        ):
+                            continue
+                    elif member_name in symbols:
+                        continue
+                    _scope, full, _short = lc2_typerefs[t_index]
+                    entry = f"{full}.{member_name}"
+                    if entry not in missing_members:
+                        missing_members.append(entry)
+
+        warnings: list[str] = []
+        if flavor == "mono":
+            warnings.append("检测到 BepInEx Mono 插件，与本游戏 IL2CPP 运行环境不兼容。")
+        if missing_types:
+            warnings.append(
+                f"检测到 {len(missing_types)} 个当前游戏版本缺少的类型引用，可能已不兼容。"
+            )
+        elif missing_members:
+            warnings.append(
+                f"检测到 {len(missing_members)} 个当前游戏版本未命中的成员引用，建议实机验证。"
+            )
+
+        return StaticDllPrecheck(
+            is_dotnet=True,
+            bepinex_flavor=flavor,
+            plugin_guid=plugin_guid,
+            plugin_name=plugin_name,
+            plugin_version=plugin_version,
+            bepin_dependencies=tuple(deps),
+            missing_lc2_types=tuple(sorted(missing_types)),
+            missing_lc2_members=tuple(sorted(missing_members)),
+            warnings=tuple(warnings),
+        )
+    except Exception:
+        return StaticDllPrecheck(
+            is_dotnet=False,
+            bepinex_flavor="unknown",
+            plugin_guid=None,
+            plugin_name=None,
+            plugin_version=None,
+            bepin_dependencies=(),
+            missing_lc2_types=(),
+            missing_lc2_members=(),
+            warnings=("静态检查无法解析该 DLL 元数据。",),
+        )
+    finally:
+        logger.setLevel(previous_level)
+
+
 def _unique_matches(pattern: str, text: str, *, flags: int = 0) -> tuple[str, ...]:
     values: list[str] = []
     for match in re.finditer(pattern, text, flags):
@@ -299,12 +565,26 @@ def _parse_manifest(content: bytes) -> dict[str, object]:
 
 
 class ModPackageInspector:
-    def __init__(self, seven_zip: Path) -> None:
-        self.seven_zip = seven_zip.resolve()
-        if not self.seven_zip.is_file():
-            raise ModInspectionError("未找到可用的 7-Zip 命令行组件。")
+    def __init__(self, seven_zip: Path | None = None) -> None:
+        self.seven_zip: Path | None = (
+            seven_zip.resolve() if seven_zip is not None else None
+        )
 
-    def inspect(self, source: Path) -> ModDraft:
+    def _has_seven_zip(self) -> bool:
+        return self.seven_zip is not None and self.seven_zip.is_file()
+
+    def _require_seven_zip(self) -> Path:
+        if not self._has_seven_zip():
+            raise ModInspectionError("未找到可用的 7-Zip 命令行组件。")
+        assert self.seven_zip is not None
+        return self.seven_zip
+
+    def inspect(
+        self,
+        source: Path,
+        *,
+        global_metadata_path: Path | None = None,
+    ) -> ModDraft:
         source = source.resolve()
         members, reader, source_kind = self._open_source(source)
         files = tuple(member for member in members if not member.is_directory)
@@ -329,6 +609,12 @@ class ModPackageInspector:
         document_text = "\n".join(_decode_text(reader(member.path)) for member in documents)
         binary_chunks: list[str] = []
         plugin_metadata: list[tuple[str, str, str]] = []
+        precheck_warnings: list[str] = []
+        metadata_symbols = (
+            read_global_metadata_symbols(global_metadata_path)
+            if global_metadata_path is not None and global_metadata_path.is_file()
+            else None
+        )
         for member in payload_members:
             if member.suffix != ".dll" or member.size_bytes > 8 * 1024 * 1024:
                 continue
@@ -337,6 +623,11 @@ class ModPackageInspector:
             metadata = _bepin_plugin_metadata(content)
             if metadata is not None and metadata not in plugin_metadata:
                 plugin_metadata.append(metadata)
+            if len(content) >= 64 and content[:2] == b"MZ":
+                precheck = static_precheck_dll(content, metadata_symbols=metadata_symbols)
+                for warning in precheck.warnings:
+                    if warning not in precheck_warnings:
+                        precheck_warnings.append(warning)
         binary_text = "\n".join(binary_chunks)
         contextual_binary = "\n".join(
             line
@@ -355,6 +646,7 @@ class ModPackageInspector:
             combined_text,
             bool(documents),
             tuple(plugin_metadata),
+            extra_warnings=tuple(precheck_warnings),
         )
 
     def read_payload(self, draft: ModDraft) -> dict[str, bytes]:
@@ -366,18 +658,16 @@ class ModPackageInspector:
     ) -> tuple[tuple[PackageMember, ...], Callable[[str], bytes], str]:
         if source.is_dir():
             root = source
-            members = tuple(
-                PackageMember(
-                    path=item.relative_to(root).as_posix(),
-                    size_bytes=item.stat().st_size,
-                )
-                for item in sorted(root.rglob("*"))
-                if item.is_file()
-            )
+            members = self._scan_folder(root)
 
             def read_folder(member: str) -> bytes:
                 normalized = normalize_member_path(member)
-                candidate = (root / Path(*PurePosixPath(normalized).parts)).resolve()
+                current = root
+                for part in PurePosixPath(normalized).parts:
+                    current /= part
+                    if current.is_symlink() or getattr(current, "is_junction", lambda: False)():
+                        raise ModInspectionError("MOD 文件夹包含符号链接。")
+                candidate = current.resolve()
                 try:
                     candidate.relative_to(root)
                 except ValueError as exception:
@@ -392,32 +682,127 @@ class ModPackageInspector:
             return (member,), lambda _member: source.read_bytes(), "dll"
         if source.suffix.casefold() not in SUPPORTED_ARCHIVES:
             raise ModInspectionError("只支持 DLL、ZIP、7Z、RAR 或文件夹。")
+        if source.suffix.casefold() == ".zip":
+            try:
+                return self._open_zip_stdlib(source)
+            except (zipfile.BadZipFile, NotImplementedError, RuntimeError):
+                if not self._has_seven_zip():
+                    raise ModInspectionError("无法读取 MOD ZIP 压缩包，且未找到 7-Zip 组件。")
         members = self._list_archive(source)
+        seven_zip = self._require_seven_zip()
 
         def read_archive(member: str) -> bytes:
             normalized = normalize_member_path(member)
             result = subprocess.run(
-                [str(self.seven_zip), "x", "-so", "-bd", "--", str(source), normalized],
+                [str(seven_zip), "x", "-so", "-bd", "-p", "-y", "--", str(source), normalized],
                 check=False,
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 timeout=30,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
             if result.returncode != 0:
+                stderr_text = result.stderr.decode("utf-8", errors="ignore").casefold()
+                if "wrong password" in stderr_text or "encrypted" in stderr_text:
+                    raise ModInspectionError("压缩包已加密，不支持自动读取。")
                 raise ModInspectionError("无法读取 MOD 压缩包成员。")
             return result.stdout
 
         return members, read_archive, "archive"
 
+    @staticmethod
+    def _scan_folder(root: Path) -> tuple[PackageMember, ...]:
+        members: list[PackageMember] = []
+        pending: list[tuple[Path, int]] = [(root, 0)]
+        visited = 0
+        while pending:
+            folder, depth = pending.pop()
+            if depth > MAX_FOLDER_DEPTH:
+                raise ModInspectionError("MOD 文件夹层级过深，请精简目录或提供 lc2-mod.json。")
+            try:
+                entries: list[os.DirEntry[str]] = []
+                with os.scandir(folder) as iterator:
+                    for entry in iterator:
+                        visited += 1
+                        if visited > MAX_FOLDER_ENTRIES:
+                            raise ModInspectionError("MOD 文件夹文件过多，请精简目录或提供 lc2-mod.json。")
+                        entries.append(entry)
+            except OSError as exception:
+                raise ModInspectionError("无法读取 MOD 来源目录。") from exception
+            entries.sort(key=lambda entry: entry.name.casefold())
+            for entry in entries:
+                path = Path(entry.path)
+                if path.is_symlink() or getattr(path, "is_junction", lambda: False)():
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    if depth + 1 > MAX_FOLDER_DEPTH:
+                        raise ModInspectionError(
+                            "MOD 文件夹层级过深，请精简目录或提供 lc2-mod.json。"
+                        )
+                    pending.append((path, depth + 1))
+                elif entry.is_file(follow_symlinks=False):
+                    size = entry.stat(follow_symlinks=False).st_size
+                    members.append(
+                        PackageMember(
+                            path=path.relative_to(root).as_posix(),
+                            size_bytes=size,
+                        )
+                    )
+        members.sort(key=lambda item: item.path)
+        return tuple(members)
+
+    @staticmethod
+    def _open_zip_stdlib(
+        source: Path,
+    ) -> tuple[tuple[PackageMember, ...], Callable[[str], bytes], str]:
+        members: list[PackageMember] = []
+        name_map: dict[str, str] = {}
+        with zipfile.ZipFile(source, "r") as archive:
+            for info in archive.infolist():
+                if info.flag_bits & 0x1:
+                    raise ModInspectionError("压缩包已加密，不支持自动读取。")
+                decoded = _decode_zip_member_name(info)
+                is_dir = info.is_dir() or decoded.replace("\\", "/").endswith("/")
+                if is_dir:
+                    trimmed = decoded.replace("\\", "/").strip("/")
+                    if trimmed:
+                        members.append(PackageMember(normalize_member_path(trimmed), 0, True))
+                    continue
+                normalized = normalize_member_path(decoded)
+                if info.file_size < 0 or info.file_size > MAX_MEMBER_BYTES:
+                    raise ModInspectionError("MOD 包含过大的单个文件。")
+                members.append(PackageMember(normalized, info.file_size, False))
+                name_map[normalized.casefold()] = info.filename
+
+        def read_zip(member: str) -> bytes:
+            normalized = normalize_member_path(member)
+            raw_name = name_map.get(normalized.casefold())
+            if raw_name is None:
+                raise ModInspectionError("MOD 压缩包中不存在目标成员。")
+            try:
+                with zipfile.ZipFile(source, "r") as archive:
+                    return archive.read(raw_name)
+            except RuntimeError as exception:
+                if "encrypted" in str(exception).casefold():
+                    raise ModInspectionError("压缩包已加密，不支持自动读取。") from exception
+                raise ModInspectionError("无法读取 MOD ZIP 成员。") from exception
+
+        return tuple(members), read_zip, "archive"
+
     def _list_archive(self, source: Path) -> tuple[PackageMember, ...]:
+        seven_zip = self._require_seven_zip()
         result = subprocess.run(
-            [str(self.seven_zip), "l", "-slt", "-sccUTF-8", "-ba", "--", str(source)],
+            [str(seven_zip), "l", "-slt", "-sccUTF-8", "-ba", "-p", "-y", "--", str(source)],
             check=False,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             timeout=30,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if result.returncode != 0:
+            stderr_text = result.stderr.decode("utf-8", errors="ignore").casefold()
+            if "wrong password" in stderr_text or "encrypted" in stderr_text:
+                raise ModInspectionError("压缩包已加密，不支持自动读取。")
             raise ModInspectionError("无法列出 MOD 压缩包。")
         text = result.stdout.decode("utf-8", errors="strict")
         members: list[PackageMember] = []
@@ -429,6 +814,8 @@ class ModPackageInspector:
                     values[key] = value
             if "Path" not in values:
                 continue
+            if values.get("Encrypted") == "+":
+                raise ModInspectionError("压缩包已加密，不支持自动读取。")
             attributes = values.get("Attributes", "")
             is_directory = values.get("Folder") == "+" or attributes.startswith("D")
             path = normalize_member_path(values["Path"])
@@ -551,6 +938,8 @@ class ModPackageInspector:
         combined_text: str,
         has_documents: bool,
         plugin_metadata: tuple[tuple[str, str, str], ...],
+        *,
+        extra_warnings: tuple[str, ...] = (),
     ) -> ModDraft:
         display = manifest.get("display") if manifest else None
         if display is not None and not isinstance(display, dict):
@@ -622,7 +1011,8 @@ class ModPackageInspector:
             else "1.0"
         )
         version = str(display.get("version") or detected_version).strip()
-        author = str(display.get("author") or (authors[0] if authors else "社区未署名")).strip()
+        raw_author = display.get("author") or (authors[0] if authors else DEFAULT_UNKNOWN_AUTHOR)
+        author = normalize_author_name(raw_author)
         summary = str(display.get("summary") or f"{name} 的游戏功能扩展").strip()
         manifest_usage = display.get("usage_hint")
         if manifest_usage:
@@ -649,6 +1039,9 @@ class ModPackageInspector:
         ):
             if marker in folded_name:
                 warnings.append(message)
+        for warning in extra_warnings:
+            if warning not in warnings:
+                warnings.append(warning)
         return ModDraft(
             source=source,
             source_kind=source_kind,

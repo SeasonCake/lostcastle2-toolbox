@@ -406,9 +406,17 @@ class SupportDiagnostics:
         executable = Path(sys.executable) if getattr(sys, "frozen", False) else self.resource_dir / "keyview.py"
         result["executable"] = context.file(executable)
         settings = self.config_dir / "settings.json"
-        result["settings"] = {
-            key: value for key, value in context.json_file(settings).items() if key in SETTINGS_KEYS
-        } if settings.is_file() else {"state": "not_created"}
+        if settings.is_file():
+            try:
+                result["settings"] = {
+                    key: value for key, value in context.json_file(settings).items() if key in SETTINGS_KEYS
+                }
+            except (OSError, ValueError, DiagnosticLimitError) as error:
+                result["settings"] = {"state": "invalid", "reason": type(error).__name__}
+                context.partial = True
+                context.findings.append({"code": "settings_invalid", "path": str(settings)})
+        else:
+            result["settings"] = {"state": "not_created"}
         return result
 
     def _runtime(self, context: _Collector, game: Path | None) -> dict[str, Any]:
@@ -430,15 +438,20 @@ class SupportDiagnostics:
         required = manifest.get("required_paths")
         if not isinstance(specs, list) or not isinstance(required, list) or len(specs) > 512 or len(required) > 64:
             raise ValueError("invalid_runtime_manifest")
-        by_path = {spec["path"]: spec for spec in specs}
+        by_path = {spec["path"].casefold(): spec for spec in specs if isinstance(spec, dict) and isinstance(spec.get("path"), str)}
         result["required_files"] = [
-            context.file(_child(game.parent, relative), None if relative.lower().endswith(".cfg") else by_path[relative])
+            context.file(_child(game.parent, relative), None if relative.lower().endswith(".cfg") else by_path.get(relative.casefold()))
             for relative in required
         ]
         bridge = manifest.get("bridge", {})
         bridge_target = bridge.get("target") or bridge.get("path")
         if bridge_target:
             result["bridge"] = context.file(_child(game.parent, bridge_target), bridge, metadata=True)
+        features = manifest.get("features", {})
+        if isinstance(features, dict):
+            features_target = features.get("target") or features.get("path")
+            if features_target:
+                result["features"] = context.file(_child(game.parent, features_target), features, metadata=True)
         archive = manifest.get("runtime_archive", {})
         if archive.get("filename"):
             result["bundled_runtime"] = context.file(_child(self.resource_dir / "third_party/lc2_runtime", archive["filename"]), archive)
@@ -486,10 +499,27 @@ class SupportDiagnostics:
                     caches.append(item)
         result["unity_library_caches"] = caches
         interop = _child(game.parent, "BepInEx/interop")
+        generation_receipt = _child(interop, "assembly-hash.txt")
+        game_assembly = _child(game.parent, "GameAssembly.dll")
+        metadata_dat = _child(game.parent, "LostCastle2_Data/il2cpp_data/Metadata/global-metadata.dat")
+        game_mtimes = [
+            path.stat().st_mtime
+            for path in (game_assembly, metadata_dat)
+            if _Collector.plain_file(path)
+        ]
+        interop_stale = False
+        if interop.is_dir() and any(interop.iterdir()) and game_mtimes:
+            newest_game = max(game_mtimes)
+            if not _Collector.plain_file(generation_receipt) or generation_receipt.stat().st_mtime + 1.0 < newest_game:
+                interop_stale = True
+                context.findings.append({"code": "interop_stale", "path": str(interop)})
         result["interop"] = {
             "directory_exists": interop.is_dir(),
             "core_module": context.file(_child(interop, "UnityEngine.CoreModule.dll")),
-            "generation_receipt": context.file(_child(interop, "assembly-hash.txt")),
+            "generation_receipt": context.file(generation_receipt),
+            "game_assembly_modified_at": _utc(game_assembly.stat().st_mtime) if _Collector.plain_file(game_assembly) else None,
+            "metadata_modified_at": _utc(metadata_dat.stat().st_mtime) if _Collector.plain_file(metadata_dat) else None,
+            "stale": interop_stale,
         }
         return result
 

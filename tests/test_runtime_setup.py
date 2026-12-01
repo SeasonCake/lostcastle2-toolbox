@@ -434,10 +434,74 @@ class RuntimeSetupTests(unittest.TestCase):
         self.assertFalse(any("damageprobe" in path or "maxplayers" in path for path in folded))
         self.assertEqual(
             manifest["bridge"]["sha256"],
-            "190B8B4A8C661C73A32ADF15DF56487E57473E591BFA25520D172A7E188E7DED",
+            "CD36897B2FA5EC7518AAD602B7BF5EDB9A406E7C4230FFC7381B9EA4FE5D6083",
         )
-        self.assertEqual(manifest["bridge"]["size_bytes"], 102400)
-        self.assertIn("LC2CombatBridge 1.7.4", manifest["runtime_version"])
+        self.assertEqual(manifest["bridge"]["size_bytes"], 104448)
+        self.assertIn("BepInEx 6.0.0-be.791", manifest["runtime_version"])
+        self.assertIn("LC2CombatBridge 2.0.0", manifest["runtime_version"])
+        self.assertIn("LC2ToolboxFeatures 2.0.0", manifest["runtime_version"])
+        self.assertEqual(
+            manifest["features"]["sha256"],
+            "137C49EC6D3CC761E031EFCE97050B2F694B88555CA0763F502022776FAD2B17",
+        )
+        self.assertEqual(manifest["unity_version"], "6000.3.23")
+
+    def test_utf8_bom_manifest_and_missing_non_required_file_and_status_conflict_handling(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest, bundle, _ = runtime_fixture(root)
+            # Add UTF-8 BOM + add an extra non-required runtime file
+            raw = json.loads(manifest.read_text(encoding="utf-8"))
+            raw["required_paths"] = [p for p in raw["required_paths"] if p != "dotnet/coreclr.dll"]
+            manifest.write_bytes(b"\xef\xbb\xbf" + json.dumps(raw).encode("utf-8"))
+            game = root / "game/LostCastle2.exe"
+            game.parent.mkdir(); game.write_bytes(b"game")
+            manager = RuntimeSetupManager(manifest, bundle, lambda: game)
+            self.assertTrue(manager.install().ready)
+            # Removing a non-required runtime file must NOT stay "ready" (H-04)
+            (game.parent / "dotnet/coreclr.dll").unlink()
+            status = manager.status()
+            self.assertEqual(status.state, "missing")
+            self.assertIn("dotnet/coreclr.dll", status.detail)
+
+            # Child symlink inside BepInEx returns conflict status instead of raising (H-03)
+            outside = root / "outside"; outside.mkdir()
+            core_dir = game.parent / "BepInEx/core"
+            import shutil as _shutil
+            _shutil.rmtree(core_dir)
+            try:
+                core_dir.symlink_to(outside, target_is_directory=True)
+            except OSError:
+                if os.name == "nt":
+                    subprocess.run([
+                        "C:/Program Files/PowerShell/7/pwsh.exe", "-NoProfile", "-NonInteractive", "-Command",
+                        f"New-Item -ItemType Junction -Path '{str(core_dir).replace(chr(39), chr(39)*2)}' -Target '{str(outside).replace(chr(39), chr(39)*2)}' | Out-Null",
+                    ], capture_output=True, timeout=10, check=True)
+                else:
+                    self.skipTest("Symlinks unavailable")
+            conflict_status = manager.status()
+            self.assertEqual(conflict_status.state, "conflict")
+
+    def test_junctioned_steam_library_parent_is_allowed_while_child_links_stay_blocked(self) -> None:
+        if os.name != "nt":
+            self.skipTest("Windows junction test")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest, bundle, _ = runtime_fixture(root)
+            real_lib = root / "real_steam_lib" / "Lost Castle 2"
+            real_lib.mkdir(parents=True)
+            (real_lib / "LostCastle2.exe").write_bytes(b"game")
+            linked_lib = root / "linked_steam_lib"
+            result = subprocess.run([
+                "C:/Program Files/PowerShell/7/pwsh.exe", "-NoProfile", "-NonInteractive", "-Command",
+                f"New-Item -ItemType Junction -Path '{str(linked_lib).replace(chr(39), chr(39)*2)}' -Target '{str(root / 'real_steam_lib').replace(chr(39), chr(39)*2)}' | Out-Null",
+            ], capture_output=True, timeout=10)
+            if result.returncode != 0:
+                self.skipTest("Junction creation unavailable")
+            game = linked_lib / "Lost Castle 2" / "LostCastle2.exe"
+            manager = RuntimeSetupManager(manifest, bundle, lambda: game)
+            self.assertTrue(manager.install().ready)
+            self.assertTrue(manager.status().ready)
 
 
 if __name__ == "__main__":

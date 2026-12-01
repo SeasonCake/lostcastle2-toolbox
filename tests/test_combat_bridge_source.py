@@ -26,7 +26,7 @@ class CombatBridgeSourceTests(unittest.TestCase):
             PROJECT_ROOT / "game_plugins" / "LC2CombatBridge" / "Plugin.cs"
         ).read_text(encoding="utf-8")
 
-        self.assertIn('public const string PluginVersion = "1.7.4";', source)
+        self.assertIn('public const string PluginVersion = "2.0.0";', source)
         self.assertIn("var aggregate = ShouldAggregateDamage(direction);", source)
         self.assertIn('Bridge?.Emit(\n                "damage_resolution",\n                aggregate,', source)
         self.assertIn('StageMgr.Instance?.IsNonBattleRoom() is not true', source)
@@ -380,8 +380,8 @@ class CombatBridgeSourceTests(unittest.TestCase):
         self.assertIn("StablePartyToken(", plugin_source)
         self.assertIn("var playerSlot = PlayerSlot(player);", plugin_source)
         self.assertIn("var identitySlot = historicalSlot ?? playerIndex;", plugin_source)
-        self.assertIn("liveBySlot.TryGetValue(identitySlot, out var live);", plugin_source)
-        self.assertIn("PlayerSlot = playerIndex,", plugin_source)
+        self.assertIn("liveBySlot.TryGetValue(entry.IdentitySlot, out var live);", plugin_source)
+        self.assertIn("PlayerSlot = entry.PlayerIndex,", plugin_source)
         self.assertIn("pair.Value.OfficialIdentityFingerprint", plugin_source)
         self.assertIn("identitySlots.Length > 1", plugin_source)
         self.assertIn("tokenSlots.Length == 0 && KnownPartyBySlot.Count == 0", plugin_source)
@@ -732,9 +732,69 @@ class CombatBridgeSourceTests(unittest.TestCase):
             "HpSnapshotOrder.First is not null)",
             source,
         )
-        self.assertIn("TryTakeHitSnapshotLocked(hit.ID, out snapshot);", source)
+        self.assertIn("HpSnapshots.TryGetValue(hit.ID, out snapshot);", source)
+        self.assertIn("RemoveHitSnapshotLocked(hit.ID);", source)
+        emit_start = source.index("internal static void EmitDamage(")
+        emit_end = source.index("if (snapshot?.Before is null)", emit_start)
+        emit_head = source[emit_start:emit_end]
+        self.assertLess(
+            emit_head.index(
+                'direction == "taken" && !IsLocalPlayerRootCreature(TryCreature(defender))'
+            ),
+            emit_head.index("HpSnapshots.TryGetValue(hit.ID, out snapshot);"),
+        )
         self.assertIn("ResetHitSnapshots();", source)
         self.assertNotIn('ReportRecoverableIssue("damage_snapshot_overflow")', source)
+
+    def test_v200_live_reconcile_and_inactive_player_filtering(self) -> None:
+        source = (
+            PROJECT_ROOT / "game_plugins" / "LC2CombatBridge" / "Plugin.cs"
+        ).read_text(encoding="utf-8")
+        pipe_source = (
+            PROJECT_ROOT / "game_plugins" / "LC2CombatBridge" / "CombatPipeServer.cs"
+        ).read_text(encoding="utf-8")
+        frame_boost_source = (
+            PROJECT_ROOT
+            / "game_plugins"
+            / "LC2ToolboxFeatures"
+            / "Modules"
+            / "FrameBoostModule.cs"
+        ).read_text(encoding="utf-8")
+        cinema_source = (
+            PROJECT_ROOT
+            / "game_plugins"
+            / "LC2ToolboxFeatures"
+            / "Modules"
+            / "CinemaModeModule.cs"
+        ).read_text(encoding="utf-8")
+
+        # P1 C-04: active-only expected slots + identity-keyed baselines
+        self.assertIn("[LC2CB-LIVE-RECONCILE] kind=expected_slots_changed", source)
+        self.assertIn("LastLiveOfficialByIdentity", source)
+        self.assertIn("LastLiveOfficialByIdentity.Clear();", source)
+        self.assertIn("CaptureLiveOfficialDamageTotals(activeExpectedSlots)", source)
+        self.assertIn("LastLiveOfficialByIdentity.TryGetValue(identityKey, out var previous)", source)
+        self.assertIn("reusePreviousFingerprint", source)
+        # H-11: inactive/destroyed player filter
+        self.assertIn("private static bool IsPlayerInactiveOrDestroyed(Player player)", source)
+        self.assertIn("return player.IsDestroy || player.mIsLeaveRoom;", source)
+        self.assertIn("if (IsPlayerInactiveOrDestroyed(player))", source)
+        # P2: cancellable pipe accept & post-exit disposal
+        self.assertIn("PipeOptions.Asynchronous", pipe_source)
+        self.assertIn("pipe.WaitForConnectionAsync(_cancel.Token).GetAwaiter().GetResult();", pipe_source)
+        self.assertIn("TryFinalizeResources();", pipe_source)
+        self.assertNotIn("pipe.WaitForConnection();", pipe_source)
+        # P2: FrameBoost recaptures originals on each enable cycle
+        restore_start = frame_boost_source.index("private void RestoreOriginalSettings()")
+        restore_body = frame_boost_source[restore_start:]
+        self.assertIn("_capturedOriginals = false;", restore_body)
+        self.assertIn("_capturedUrp = null;", restore_body)
+        # P2: CinemaMode checks modal/pause state before consuming hotkey
+        self.assertLess(
+            cinema_source.index("var pauseOrMenuOpen = IsMenuOrPauseOpen();"),
+            cinema_source.index("WasHotkeyPressed()"),
+        )
+        self.assertIn("if (Application.isFocused && !pauseOrMenuOpen && WasHotkeyPressed())", cinema_source)
 
 
 if __name__ == "__main__":

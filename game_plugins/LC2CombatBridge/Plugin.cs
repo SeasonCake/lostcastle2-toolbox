@@ -20,7 +20,7 @@ public sealed class Plugin : BasePlugin
 {
     public const string PluginGuid = "io.github.seasoncake.lc2.combatbridge";
     public const string PluginName = "LC2 Combat Bridge";
-    public const string PluginVersion = "1.7.4";
+    public const string PluginVersion = "2.0.0";
 #if LC2_COMBAT_DIAGNOSTICS
     internal static readonly bool DetailedDiagnosticsEnabled = true;
     internal const string BridgeBuildProfile = "diagnostic";
@@ -112,6 +112,8 @@ public sealed class Plugin : BasePlugin
     private static readonly Dictionary<int, KnownPartyIdentity> FinalPartyBySlot = new();
     private static readonly Dictionary<int, OfficialDamageTotals> FinalOfficialBySlot = new();
     private static readonly Dictionary<int, OfficialDamageTotals> LastLiveOfficialBySlot = new();
+    private static readonly Dictionary<string, OfficialDamageTotals> LastLiveOfficialByIdentity =
+        new(StringComparer.Ordinal);
     private static bool _hasActivatedSessionInProcess;
     private static bool _liveOfficialBaselineReady;
     private static bool _liveOfficialNonZeroSeedAllowed;
@@ -1068,6 +1070,13 @@ public sealed class Plugin : BasePlugin
         }
         finally
         {
+            if (hit is not null)
+            {
+                lock (HpSnapshotLock)
+                {
+                    RemoveHitSnapshotLocked(hit.ID);
+                }
+            }
             var stack = HpStack;
             if (stack is not null && stack.Count > 0)
             {
@@ -1113,15 +1122,15 @@ public sealed class Plugin : BasePlugin
             Bridge?.ReportRecoverableIssue("damage_event_missing");
             return;
         }
-        HitHpSnapshot snapshot;
-        lock (HpSnapshotLock)
-        {
-            TryTakeHitSnapshotLocked(hit.ID, out snapshot);
-        }
         var defender = hit.mBeAtker;
         if (direction == "taken" && !IsLocalPlayerRootCreature(TryCreature(defender)))
         {
             return;
+        }
+        HitHpSnapshot snapshot;
+        lock (HpSnapshotLock)
+        {
+            HpSnapshots.TryGetValue(hit.ID, out snapshot);
         }
         if (snapshot?.Before is null)
         {
@@ -1771,6 +1780,7 @@ public sealed class Plugin : BasePlugin
         FinalPartyBySlot.Clear();
         FinalOfficialBySlot.Clear();
         LastLiveOfficialBySlot.Clear();
+        LastLiveOfficialByIdentity.Clear();
         _liveOfficialBaselineReady = false;
         _liveOfficialNonZeroSeedAllowed = allowNonZeroLiveSeed;
         _settlementCacheProbeRunEpoch += 1;
@@ -2072,13 +2082,13 @@ public sealed class Plugin : BasePlugin
             var (currentHp, maxHp) = ReadHp(instance);
             lock (HpSnapshotLock)
             {
-                var snapshot = GetOrCreateHitSnapshotLocked(hit.ID);
                 if (before)
                 {
+                    var snapshot = GetOrCreateHitSnapshotLocked(hit.ID);
                     snapshot.Before = currentHp;
                     snapshot.Max = maxHp;
                 }
-                else
+                else if (HpSnapshots.TryGetValue(hit.ID, out var snapshot))
                 {
                     snapshot.After = currentHp;
                     snapshot.Max ??= maxHp;
@@ -2110,15 +2120,14 @@ public sealed class Plugin : BasePlugin
         return snapshot;
     }
 
-    private static bool TryTakeHitSnapshotLocked(int hitId, out HitHpSnapshot snapshot)
+    private static bool RemoveHitSnapshotLocked(int hitId)
     {
-        var found = HpSnapshots.TryGetValue(hitId, out snapshot);
-        HpSnapshots.Remove(hitId);
+        var removed = HpSnapshots.Remove(hitId);
         if (HpSnapshotNodes.Remove(hitId, out var node))
         {
             HpSnapshotOrder.Remove(node);
         }
-        return found;
+        return removed;
     }
 
     private static void ResetHitSnapshots()
@@ -3202,7 +3211,11 @@ public sealed class Plugin : BasePlugin
                 $"{pair.Key}:{pair.Value.Damage}:{pair.Value.BossDamage}"));
     }
 
-    private static Dictionary<int, OfficialDamageTotals> CaptureLiveOfficialDamageTotals()
+    private static Dictionary<int, OfficialDamageTotals> CaptureLiveOfficialDamageTotals() =>
+        CaptureLiveOfficialDamageTotals(null);
+
+    private static Dictionary<int, OfficialDamageTotals> CaptureLiveOfficialDamageTotals(
+        IReadOnlySet<int> activeExpectedSlots)
     {
         var empty = new Dictionary<int, OfficialDamageTotals>();
         if (_finalOfficialReady || KnownPartyBySlot.Count == 0)
@@ -3211,20 +3224,28 @@ public sealed class Plugin : BasePlugin
         }
         try
         {
+            var expectedSlots = activeExpectedSlots is not null && activeExpectedSlots.Count > 0
+                ? activeExpectedSlots.ToHashSet()
+                : KnownPartyBySlot.Keys.ToHashSet();
             var identityToSlot = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var (slot, known) in KnownPartyBySlot)
+            var slotToIdentity = new Dictionary<int, string>();
+            foreach (var slot in expectedSlots)
             {
+                if (!KnownPartyBySlot.TryGetValue(slot, out var known))
+                {
+                    return empty;
+                }
                 var fingerprint = known.OfficialIdentityFingerprint;
                 if (fingerprint is null || !identityToSlot.TryAdd(fingerprint, slot))
                 {
                     return empty;
                 }
+                slotToIdentity[slot] = fingerprint;
             }
-            if (identityToSlot.Count != KnownPartyBySlot.Count)
+            if (identityToSlot.Count != expectedSlots.Count)
             {
                 return empty;
             }
-            var expectedSlots = KnownPartyBySlot.Keys.ToHashSet();
             var statistics = GlobalManager.StatisticsMgr;
             var active = CaptureLiveOfficialListByIdentity(
                 statistics?.mAdventureRecordDataList,
@@ -3281,12 +3302,16 @@ public sealed class Plugin : BasePlugin
             else if (LastLiveOfficialBySlot.Count > 0
                 && !LastLiveOfficialBySlot.Keys.ToHashSet().SetEquals(expectedSlots))
             {
-                return empty;
+                LogDiagnosticInfo(
+                    "[LC2CB-LIVE-RECONCILE] kind=expected_slots_changed " +
+                    $"previous={FormatOfficialDamageTotals(LastLiveOfficialBySlot)} " +
+                    $"current={FormatOfficialDamageTotals(result)}");
             }
 
             foreach (var (slot, value) in result)
             {
-                if (LastLiveOfficialBySlot.TryGetValue(slot, out var previous)
+                var identityKey = slotToIdentity[slot];
+                if (LastLiveOfficialByIdentity.TryGetValue(identityKey, out var previous)
                     && (value.Damage < previous.Damage
                         || value.BossDamage < previous.BossDamage))
                 {
@@ -3296,11 +3321,14 @@ public sealed class Plugin : BasePlugin
             LastLiveOfficialBySlot.Clear();
             foreach (var (slot, value) in result)
             {
-                LastLiveOfficialBySlot[slot] = new OfficialDamageTotals
+                var identityKey = slotToIdentity[slot];
+                var totals = new OfficialDamageTotals
                 {
                     Damage = value.Damage,
                     BossDamage = value.BossDamage,
                 };
+                LastLiveOfficialByIdentity[identityKey] = totals;
+                LastLiveOfficialBySlot[slot] = totals;
             }
             return result;
         }
@@ -3365,6 +3393,22 @@ public sealed class Plugin : BasePlugin
             : new Dictionary<int, OfficialDamageTotals>();
     }
 
+    private static bool IsPlayerInactiveOrDestroyed(Player player)
+    {
+        if (player is null || player.Pointer == IntPtr.Zero)
+        {
+            return true;
+        }
+        try
+        {
+            return player.IsDestroy || player.mIsLeaveRoom;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
     private static List<PartyMemberSnapshot> CapturePartyMembers()
     {
         var result = new List<PartyMemberSnapshot>();
@@ -3373,7 +3417,6 @@ public sealed class Plugin : BasePlugin
             var manager = PlayerManager.Instance;
             var players = manager?.PlayerList;
             var local = manager?.LocalPlayer;
-            var liveBySlot = CaptureLiveOfficialDamageTotals();
             var officialBySlot = CaptureOfficialDamageTotals();
             if (_finalOfficialReady
                 && _finalOfficialAccepted
@@ -3381,14 +3424,16 @@ public sealed class Plugin : BasePlugin
             {
                 return CaptureFinalPartyMembers(officialBySlot);
             }
+            var activeEntries = new List<(string Token, int PlayerIndex, int IdentitySlot, bool IsLocal)>();
+            var activeExpectedSlots = new HashSet<int>();
             if (players is not null)
             {
                 var seen = new HashSet<string>(StringComparer.Ordinal);
                 var seenSlots = new HashSet<int>();
-                for (var index = 0; index < players.Count && result.Count < 16; index += 1)
+                for (var index = 0; index < players.Count && activeEntries.Count < 16; index += 1)
                 {
                     var player = players[index];
-                    if (player is null)
+                    if (IsPlayerInactiveOrDestroyed(player))
                     {
                         continue;
                     }
@@ -3426,29 +3471,21 @@ public sealed class Plugin : BasePlugin
                         return new List<PartyMemberSnapshot>();
                     }
                     KnownPartyBySlot.TryGetValue(identitySlot, out var previous);
+                    var reusePreviousFingerprint =
+                        previous is not null
+                        && string.Equals(previous.PlayerId, token, StringComparison.Ordinal);
                     KnownPartyBySlot[identitySlot] = new KnownPartyIdentity
                     {
                         PlayerId = token,
                         IsLocal = isLocal,
                         OfficialIdentityFingerprint =
-                            fingerprint ?? previous?.OfficialIdentityFingerprint,
+                            fingerprint ?? (reusePreviousFingerprint ? previous?.OfficialIdentityFingerprint : null),
                     };
-                    liveBySlot.TryGetValue(identitySlot, out var live);
-                    officialBySlot.TryGetValue(identitySlot, out var official);
-                    result.Add(new PartyMemberSnapshot
-                    {
-                        PlayerId = token,
-                        PlayerSlot = playerIndex,
-                        IsLocal = isLocal,
-                        LiveDamage = live?.Damage,
-                        LiveBossDamage = live?.BossDamage,
-                        OfficialDamage = official?.Damage,
-                        OfficialBossDamage = official?.BossDamage,
-                        OfficialTakenDamage = official?.TakenDamage,
-                    });
+                    activeExpectedSlots.Add(identitySlot);
+                    activeEntries.Add((token, playerIndex, identitySlot, isLocal));
                 }
             }
-            if (result.Count == 0 && local is not null)
+            if (activeEntries.Count == 0 && !IsPlayerInactiveOrDestroyed(local))
             {
                 var token = PlayerToken(local);
                 var playerSlot = PlayerSlot(local);
@@ -3468,20 +3505,38 @@ public sealed class Plugin : BasePlugin
                         token,
                         identitySlot,
                         fingerprint);
-                    liveBySlot.TryGetValue(identitySlot, out var live);
-                    officialBySlot.TryGetValue(identitySlot, out var official);
-                    result.Add(new PartyMemberSnapshot
+                    KnownPartyBySlot.TryGetValue(identitySlot, out var previous);
+                    var reusePreviousFingerprint =
+                        previous is not null
+                        && string.Equals(previous.PlayerId, token, StringComparison.Ordinal);
+                    KnownPartyBySlot[identitySlot] = new KnownPartyIdentity
                     {
                         PlayerId = token,
-                        PlayerSlot = playerIndex,
                         IsLocal = true,
-                        LiveDamage = live?.Damage,
-                        LiveBossDamage = live?.BossDamage,
-                        OfficialDamage = official?.Damage,
-                        OfficialBossDamage = official?.BossDamage,
-                        OfficialTakenDamage = official?.TakenDamage,
-                    });
+                        OfficialIdentityFingerprint =
+                            fingerprint ?? (reusePreviousFingerprint ? previous?.OfficialIdentityFingerprint : null),
+                    };
+                    activeExpectedSlots.Add(identitySlot);
+                    activeEntries.Add((token, playerIndex, identitySlot, true));
                 }
+            }
+            var liveBySlot = CaptureLiveOfficialDamageTotals(activeExpectedSlots);
+            for (var index = 0; index < activeEntries.Count && result.Count < 16; index += 1)
+            {
+                var entry = activeEntries[index];
+                liveBySlot.TryGetValue(entry.IdentitySlot, out var live);
+                officialBySlot.TryGetValue(entry.IdentitySlot, out var official);
+                result.Add(new PartyMemberSnapshot
+                {
+                    PlayerId = entry.Token,
+                    PlayerSlot = entry.PlayerIndex,
+                    IsLocal = entry.IsLocal,
+                    LiveDamage = live?.Damage,
+                    LiveBossDamage = live?.BossDamage,
+                    OfficialDamage = official?.Damage,
+                    OfficialBossDamage = official?.BossDamage,
+                    OfficialTakenDamage = official?.TakenDamage,
+                });
             }
             if (_finalOfficialReady)
             {

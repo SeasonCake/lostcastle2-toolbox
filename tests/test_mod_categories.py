@@ -19,10 +19,15 @@ class ModCategoryTests(unittest.TestCase):
         self.assertEqual(mod_category('stage-countdown'), 'room')
 
     def test_search_and_category_intersect_including_author_and_usage(self):
-        self.assertEqual([e.mod_id for e in filter_mods(self.catalog.entries, '茶橘柚', 'information')], ['evil-spirit-stack'])
+        self.assertEqual([e.mod_id for e in filter_mods(self.catalog.entries, '茶橘柚', 'information')], ['team-stats', 'evil-spirit-stack'])
         self.assertEqual([e.mod_id for e in filter_mods(self.catalog.entries, '懒虫桑', 'information')], ['player-live-stats', 'inventory-source-panel', 'unified-tools'])
         self.assertEqual(filter_mods(self.catalog.entries, '没有这个MOD', 'combat'), [])
         self.assertIn('weapon-picker', [e.mod_id for e in filter_mods(self.catalog.entries, '1.2.7', 'loadout')])
+        # Multi-keyword space-separated search & outdated_1201 hiding
+        self.assertEqual([e.mod_id for e in filter_mods(self.catalog.entries, '懒虫桑 海克斯 玩法核心', 'combat')], ['hex-body-core'])
+        self.assertEqual([e.mod_id for e in filter_mods(self.catalog.entries, '懒虫桑 海克斯 异世界', 'combat')], ['hex-body-otherworld'])
+        active_info = [e.mod_id for e in filter_mods(self.catalog.entries, '懒虫桑', 'information', include_outdated=False)]
+        self.assertEqual(active_info, ['player-live-stats', 'inventory-source-panel'])
 
     def test_primary_enhancement_uses_its_page_and_status_filter_keeps_category(self):
         variable = lambda value: SimpleNamespace(get=lambda: value)

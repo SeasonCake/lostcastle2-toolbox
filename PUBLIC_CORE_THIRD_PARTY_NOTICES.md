@@ -6,7 +6,7 @@ This notice applies to the publicly distributable `public-core` asset. Third-par
 
 The public-core asset does **not** contain the Soul Stone Trainer, Gold Editor, or any of the curated community MOD DLL/resource payloads. Their catalog metadata remains available so a user who obtained an original package independently can select an exact matching file or extracted directory; size and SHA-256 validation still fail closed. Catalog presence, author attribution, a community upload, or local testing does not assert redistribution permission.
 
-The diagnostic maintainer test package is a separate private verification artifact. An author-selected community distribution package is also separate from public-core and must not be uploaded as the GitHub public-core asset.
+The diagnostic maintainer test package and the maintainer-selected Chinese slim community distribution bundle (plus its optional Soul Stone Trainer companion pack) are separate from `public-core` and must not be uploaded as the GitHub `public-core` asset.
 
 ## 7-Zip command-line components
 
@@ -19,22 +19,32 @@ The toolbox uses these components only to inspect user-selected ZIP, 7Z and RAR 
 
 ## Official BepInEx Unity IL2CPP runtime
 
-- Official artifact: `BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.785+6abdba4.zip`.
-- Official download: <https://builds.bepinex.dev/projects/bepinex_be/785/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.785%2B6abdba4.zip>.
-- Identity: 34,335,572 bytes; SHA-256 `2A7CBF74D26ABE4765C3E662DB1721B923BAC39849EBFEF2CA5DC7DE7E2D9B7F`.
-- Corresponding BepInEx source: <https://github.com/BepInEx/BepInEx/tree/6abdba47eeebe08552282e7a58ef0f4a9ab60b62>.
+- Official artifact: `BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.791+b782da4.zip`.
+- Official download: <https://builds.bepinex.dev/projects/bepinex_be/791/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.791%2Bb782da4.zip>.
+- Identity: 34,336,890 bytes (228 members, 75,668,296 bytes uncompressed); SHA-256 `BB1C510909B69522733791F3A0817A487379A52DA6468A492F1C9C19B3EC6F9A`.
+- Corresponding BepInEx source: <https://github.com/BepInEx/BepInEx/tree/b782da4ac54e1072d2857f4a2f77c80c3ef08005>.
 - BepInEx is LGPL-2.1. The complete license is included as `运行环境/public-core/BepInEx-LICENSE.txt`.
-- The exact build script identifies UnityDoorstop 4.5.0, Dobby 1.0.5 and the BepInEx .NET runtime 6.0.7 as downloaded build inputs.
-- UnityDoorstop 4.5.0 is LGPL-2.1; source and exact license are included/linked under `运行环境/public-core`.
-- Dobby 1.0.5 is Apache-2.0; source and exact license are included/linked under `运行环境/public-core`.
-- The BepInEx .NET runtime 6.0.7 is based on .NET and licensed under MIT. Its exact `LICENSE.TXT`, `PATENTS.TXT` and `THIRD-PARTY-NOTICES.TXT` from source revision `e10df43` are included under `运行环境/public-core`; source/release: <https://github.com/BepInEx/dotnet-runtime/releases/tag/6.0.7>.
+- Upstream components bundled in official build `#791`:
+  - **UnityDoorstop 4.6.0** (LGPL-2.1; source and exact license included/linked under `运行环境/public-core`).
+  - **Dobby 1.0.5** (Apache-2.0; source and exact license included/linked under `运行环境/public-core`).
+  - **BepInEx .NET runtime 6.0.7** (MIT; `LICENSE.TXT`, `PATENTS.TXT`, and `THIRD-PARTY-NOTICES.TXT` from source revision `e10df43` included under `运行环境/public-core`; release: <https://github.com/BepInEx/dotnet-runtime/releases/tag/6.0.7>).
 
-The public-core bundle uses the official BepInEx ZIP bytes, not the older 307-file `validated_game_runtime` snapshot. It excludes pre-generated Unity base libraries, generated interop, caches and plugins. BepInEx may download/generate compatible Unity libraries and interop locally on first game launch; those local products are not part of the public asset.
+The `public-core` bundle uses the untouched official BepInEx `6.0.0-be.791` ZIP bytes and excludes pre-generated Unity base libraries, generated interop, caches, and third-party plugins. BepInEx downloads/generates compatible Unity base libraries and interop locally on first game launch; those local products are not part of the public asset.
 
-## LC2 Combat Bridge
+## LC2 Combat Bridge 2.0.0
 
-LC2 Combat Bridge is part of this repository and is distributed under the repository MIT License. It is packaged separately from BepInEx and installed only into its dedicated plugin directory.
+LC2 Combat Bridge 2.0.0 is part of this repository and is distributed under the repository MIT License. It is packaged separately from BepInEx and installed only into its dedicated plugin directory (`BepInEx/plugins/LC2CombatBridge/`).
 
-## LC2 Toolbox Features
+## LC2 Toolbox Features 2.0.0
 
-LC2ToolboxFeatures 1.9.0 is independently implemented in this repository under its MIT License. It supplies local team/backpack views and manually requested camp loadout changes. Community test modules informed the product direction; their implementations are not bundled as this component. LC2 Enhancement Plan remains a distinct third-party catalog entry with its original attribution and is not bundled in public-core.
+LC2ToolboxFeatures 2.0.0 is independently implemented in this repository under its MIT License (attributed to `加菲_barista`). It provides:
+
+- local team status/equipment/backpack snapshots and manually requested camp loadout changes;
+- five clean-room built-in modules controlled via `BepInEx/config/LC2Toolbox/settings.json`:
+  1. overhead enemy/boss HP bars (default on, read-only overlay),
+  2. frame-rate unlock & quality preset (default off, restores original Unity settings when disabled),
+  3. summon HP overlay (default off, auto-yields when `海克斯锻体` is loaded),
+  4. camera zoom 100%–300% (default off),
+  5. immersive cinema mode (default off, configurable hotkey).
+
+Community mods informed product direction; their binaries/implementations are not bundled as `LC2ToolboxFeatures`. Curated community entries such as `LC 增强计划` and `海克斯锻体` remain distinct third-party catalog entries with their original attribution and are not bundled in `public-core`.

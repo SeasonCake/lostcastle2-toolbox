@@ -1,19 +1,19 @@
 失落城堡2工具箱 public-core · 官方运行环境来源与许可
 
-public-core 不携带旧版从真实游戏目录准备的307文件runtime快照，也不携带其中的Unity base libraries。它只携带BepInEx官方build #785原始Windows x64 IL2CPP ZIP（字节不重打包），以及本项目MIT许可的LC2 Combat Bridge和LC2ToolboxFeatures。
+public-core 不携带旧版从真实游戏目录准备的runtime快照，也不携带其中的Unity base libraries。它只携带BepInEx官方build #791原始Windows x64 IL2CPP ZIP（字节不重打包），以及本项目MIT许可的LC2 Combat Bridge 2.0.0和LC2ToolboxFeatures 2.0.0。
 
 固定官方输入：
 
-- BepInEx Unity IL2CPP win-x64 6.0.0-be.785+6abdba4
+- BepInEx Unity IL2CPP win-x64 6.0.0-be.791+b782da4
 - 官方下载：
-  https://builds.bepinex.dev/projects/bepinex_be/785/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.785%2B6abdba4.zip
-- 原始 ZIP：34,335,572 B
-- SHA-256：2A7CBF74D26ABE4765C3E662DB1721B923BAC39849EBFEF2CA5DC7DE7E2D9B7F
+  https://builds.bepinex.dev/projects/bepinex_be/791/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.791%2Bb782da4.zip
+- 原始 ZIP：34,336,890 B
+- SHA-256：BB1C510909B69522733791F3A0817A487379A52DA6468A492F1C9C19B3EC6F9A
 - 对应 BepInEx 源码：
-  https://github.com/BepInEx/BepInEx/tree/6abdba47eeebe08552282e7a58ef0f4a9ab60b62
+  https://github.com/BepInEx/BepInEx/tree/b782da4ac54e1072d2857f4a2f77c80c3ef08005
 - BepInEx / UnityDoorstop：LGPL-2.1；完整文本见本目录对应 LICENSE 文件。
-- UnityDoorstop 4.5.0 源码：
-  https://github.com/NeighTools/UnityDoorstop/tree/v4.5.0
+- UnityDoorstop 4.6.0 源码：
+  https://github.com/NeighTools/UnityDoorstop/tree/v4.6.0
 - Dobby 1.0.5：Apache-2.0；源码与许可：
   https://github.com/BepInEx/Dobby/tree/v1.0.5
 - BepInEx 官方构建使用 .NET runtime 6.0.7；构建来源：

@@ -2,97 +2,60 @@
 
 [English](README.md)
 
-一个非官方、开源的 Windows《失落城堡 2》辅助工具箱。
+一个面向 Windows 的《失落城堡 2》非官方开源辅助工具箱。
 
 当前仓库包含：
 
-- 可自定义的键盘/鼠标按键悬浮窗；
-- 默认关闭、仅在游戏前台运行并带紧急停止的按键宏；
-- 只读战斗桥接；
-- 面向伤害、治疗、法力、状态效果和护盾的版本化事件合同与可回放聚合器；
-- 分离维护诊断候选与正式分享包：候选可暂停、导出匿名对局事件，正式分享包只在内存中保存当前局统计并在新局开始时清空；
-- 带作者与用途说明的第三方 MOD/修改器受管入口。
-- 队伍状态、配装助手与独立的 LC 增强计划入口；配装修改由用户手动确认并限定营地。
+- **可折叠分组侧栏与工作台**：明亮暖白工作室视觉、单倍 DPI 排版与统一主题子窗，MOD 中心直达首屏；
+- **BepInEx 6.0.0-be.791 体检与一键自愈（`RuntimeDoctor`）**：检测旧版/混装核心、损坏 `unity-libs`、过期 `interop`、残留目录与重复插件 GUID，事务级备份、回读校验与一键回滚；
+- **5 项 MIT 自研内置模块（`LC2ToolboxFeatures 2.0.0`）**：小怪/首领头顶血条（默认开启）、帧率解锁与画质优化、召唤物血量监视、视距缩放 100%–300%、沉浸式电影模式；
+- **三层 MOD 中心与 12/1 精选 MOD 库**：区分内置模块、精选 MOD 库（带兼容性标记、热键冲突徽章、Core+Addon 套件依赖与统一 `社区未署名` 兜底）与自有 MOD 导入；
+- **队伍状态与营地配装助手**：展示队友当前装备（武器/防具）、血蓝/护盾条、背包与刻印，配装助手支持可搜索的灵魂石/附魔列表与配装方案预设（手动确认且限定营地）；
+- **只读战斗桥接与版本化 v2 事件聚合（`LC2CombatBridge 2.0.0`）**：紧凑战斗 HUD（支持锁定穿透与位置记忆）、多人实时估算与官方结算校正、训练场手动重置；
+- **可自定义按键悬浮窗与前台限定宏**：支持键盘/手柄布局、纯净模式、精确修饰键匹配与全局紧急停止。
 
-应用现在从计算器风格的综合主窗口启动，由它打开和管理按键显示、按键宏与战斗统计。游戏中使用紧凑战斗 HUD，完整拆分只放在主窗口；键盘模块继续保留柔雾半镂空外观。v2 事件层把“游戏观察、数据聚合、UI 展示”分开：以后发现新的回血道具、魂石、召唤物击杀触发或法力效果，通常只需补充来源注册表和样本，不需要为每件道具写一套 UI 代码。
-
-这是面向免费开源维护的小工具。主窗口与战斗 HUD 读取同一份战斗快照，避免重复计算和双份状态机。
+v2 事件层继续保持“游戏观察、数据聚合、UI 展示”分离；主窗口与战斗 HUD 共享同一份战斗快照，避免重复计算和双份状态机。
 
 ## 下载
 
-当前稳定版：[v1.9.1](https://github.com/SeasonCake/lostcastle2-toolbox/releases/tag/v1.9.1)。完整变化、验证结果与已知边界见[1.9.1发布说明](docs/LC2_1.9.1_RELEASE_NOTES.zh-CN.md)。
+当前稳定版：[v2.0.0](https://github.com/SeasonCake/lostcastle2-toolbox/releases/tag/v2.0.0)（此前版本：[v1.9.1](https://github.com/SeasonCake/lostcastle2-toolbox/releases/tag/v1.9.1)）。完整变化、文件校验与已知边界见[2.0.0 发布说明](docs/LC2_2.0.0_RELEASE_NOTES.zh-CN.md)。
 
-1.9.1 修复已有不同BepInEx时的更新阻断，自动备份并替换配套运行环境；HUD队伍小窗分为状态、背包与刻印，新增当前生命/法力状态条，修复随身资源裁切，并支持从文字或空白处自由拖动。小窗开关与HUD累计统计独立。
+2.0.0 带来全新可折叠侧栏布局、官方 `BepInEx 6.0.0-be.791` + `UnityDoorstop 4.6.0` 一键体检自愈、5 项自研内置模块（头顶血条默认开启）、12/1 精选 MOD 库升级、队友武器/防具与配装方案预设，以及多人战斗同步与宏修饰键等核心修复。
 
-MOD目录沿用1.9.0的84项，本次没有额外新增或升级MOD，也没有改变计数公式。三个主入口、明亮暖色、字号与MOD列宽适配、支持入口悬停及后台扫描继续保留。
+### 双轨发行说明
 
-承伤、回复与法力计数优化留待后续；新MOD效果、全部配装属性与联机组合尚未逐一实测。
-
-首次游戏启动需要联网获取或生成Unity兼容文件；本轮未重新验证真实public-core首次游戏启动及其网络下载链路。
-
-GitHub Release 提供 `public-core` Windows x64 包：包含工具箱、官方 BepInEx、项目自有 Bridge、队伍/配装组件和公开 MOD 目录，但不包含灵魂石修改器、金币编辑器或社区 MOD 的第三方二进制载荷。用户可自行提供取得的原包，由工具箱按目录登记的文件身份校验。群内中文命名全量包由维护者单独分发，两者不是相同字节。
+- **GitHub `public-core`（Windows x64，约 59 MB）**：包含工具箱本体、官方 `BepInEx 6.0.0-be.791` 原始 ZIP、MIT 自有双组件（`LC2CombatBridge 2.0.0`、`LC2ToolboxFeatures 2.0.0`）、7-Zip 与公开 MOD 目录元数据；**不包含**灵魂石修改器、金币编辑器或社区 MOD 二进制载荷，用户可自行提供原包并由工具箱按大小和 SHA-256 严格校验。首次游戏启动会由官方 BepInEx 在本地下载/生成对应 Unity 兼容文件。
+- **群分享轻装主包 + 可选扩展包**：维护者单独分发的中文群包从 2.0.0 起默认拆出 72 MB 灵魂石修改器，主群包瘦身至约 **70 MB** 且保留全部精选社区 MOD 与离线运行环境；需要修改器时另行下载可选扩展包并解压到工具箱目录即可。两者与 GitHub `public-core` 并非同一份文件，字节并不相同。
 
 ## 当前进度
 
 | 模块 | 状态 |
 | --- | --- |
-| 按键悬浮窗 | 可用 |
-| 前台限定宏 | 可用，默认全部停用 |
-| 造成伤害、承伤与生命恢复口径 | 已在记录的游戏版本完成运行时验证 |
-| 战斗事件 v2 与回放聚合 | 已实现并有行为测试 |
-| 法力与护盾观察桥 | 法力消耗/恢复已完成运行时验证；护盾仍待独立样本 |
-| 综合主窗口与外部战斗 HUD | 工具箱 1.7.6 / Bridge 1.7.4：Mini HUD 局中显示“实时”且不展示诊断跳过；详细页说明“实时估算/结算可能校正”，并把跳过提示限定在当前区与下一区；DPS 优先使用完整实时累计差分，逐击仅作回退；进程首次续接可用完整非零 live 种子恢复造成/Boss且不制造 DPS 尖峰，局中承伤保持已验证逐击口径；单人结算 UI 的显式record通过身份门后发布造成/Boss/承伤三项官方值并结束session，record不可用时也以可信UI边界结束估算session |
-| MOD 管理 | 1.9.1沿用1.9.0目录，纳管2个原有工具与84个社区MOD；群内全量包带90个功能文件，GitHub public-core只带目录元数据并要求用户自行提供原包；升级时只清理哈希完全匹配的已登记旧文件，修改过或未知文件会保留 |
+| 界面与工作台 | 2.0.0 重构为可折叠侧栏 + 暖白工作室主题，统一全部弹窗与 DPI 排版 |
+| 运行环境体检与自愈 | `RuntimeDoctor` + 官方 `BepInEx 6.0.0-be.791` / `UnityDoorstop 4.6.0`，支持事务级备份、回读校验与一键回滚 |
+| 内置自研模块 | `LC2ToolboxFeatures 2.0.0`（MIT）：头顶血条（默认开）+ 帧率画质、召唤物血量、视距缩放、电影模式（默认关） |
+| MOD 中心与精选库 | 三层结构，适配 `2026-12-01` 游戏构建，带兼容性分级、热键冲突提示、Core+Addon 依赖与 `社区未署名` 兜底 |
+| 队伍状态与配装助手 | 展示队友武器/防具/血蓝条/背包/刻印；配装支持搜索筛选与方案预设，修改需营地内手动确认 |
+| 战斗统计与桥接 | `LC2CombatBridge 2.0.0`：修复多人进退房同步、受击快照与占比计算，HUD 支持锁定穿透与训练场重置；承伤/回复/法力细化口径与护盾 Hook 仍待后续实测 |
+| 按键悬浮窗与前景宏 | 隐藏时不再抢占全局 `F8–F11`，修复修饰键重叠与扫描码发送问题，宏默认全部停用且带 `Ctrl + Shift + F12` 急停 |
 
-研究结论只适用于计划文档记录的游戏构建。游戏更新后，Hook 兼容性与数据口径都需要重新验证。
+游戏版本更新后，Hook 兼容性、interop 与数值口径仍需重新验证。
 
-## 使用工具箱和按键悬浮窗
+## 使用工具箱
 
-- 启动 `keyview.py`，或使用自行构建的 `失落城堡2工具箱.exe`，首先进入综合主窗口。
-- 从“按键显示”页面打开悬浮窗或设置；默认显示键盘，支持最多 20 个键，也可切换为手柄布局。
-- `F8` 显示/隐藏，`F9` 开关鼠标穿透，`F11` 开关纯净模式。
-- 点击“启动游戏”会优先从 Steam 安装信息定位游戏；找不到时可手动选择 `LostCastle2.exe`。
-- 全新游戏环境首次启动时会明确询问是否一键初始化 HUD / MOD 运行环境；盒子安装固定身份的 BepInEx、只读战斗 Bridge 与自有队伍/配装组件，不会默认启用社区 MOD，BepInEx 控制台默认关闭。
-- “设置”页可调整主窗口尺寸与字体档位，并分别调整按键悬浮窗和战斗 HUD 缩放。
-- 主窗口首次启动默认使用宽敞档 `1280×900、115%`，战斗 HUD 默认同时打开；已保存的标准、紧凑或自定义尺寸保持不变。
-- 设置保存在程序目录的 `config/settings.json`；该目录不会提交到 Git。
+- 启动 `keyview.py`，或运行构建后的 `失落城堡2工具箱.exe`（保留整个 `_internal` 目录；升级时可复制旧版 `config` 目录保留设置，不要覆盖 `_internal`）。
+- 点击顶栏「启动游戏」优先从 Steam 自动定位 `LostCastle2.exe`，也可在设置页手动选择。
+- 在 MOD 中心顶部可查看运行环境健康状态并一键初始化或修复；更新任何游戏 DLL 前请完全退出游戏。
+- 按键悬浮窗快捷键：`F8` 显示/隐藏，`F9` 鼠标穿透，`F10` 设置，`F11` 纯净模式（悬浮窗隐藏时不截获游戏/MOD 热键）；宏紧急停止：`Ctrl + Shift + F12`。
+- 左下角固定底栏提供 GitHub、[bilibili](https://space.bilibili.com/88048665) 与「支持我们」（悬停查看微信赞助码，点击打开本地赞助说明与收款码）。工具箱免费，欢迎自愿支持。
 
-## 战斗统计
+## 开发、测试与构建
 
-- Mini HUD 局中个人、队友、全队总伤害与 Boss 伤害显示为“实时”；详细主界面标为“实时估算”并提示“结算可能校正”。它使用经过多人实测核对的游戏过程数据，但不承诺与稍后的结算画面完全相同。
-- 只有多人 network SyncEnd 或单人结算 UI 到达，且逐玩家最终记录通过完整身份门时，才显示“官方结算”。官方值会原样覆盖估算，可能向上修正，也可能向下修正。进程首次进入正在进行的对局时允许完整非零 live 值恢复已有总量，但首个样本只建 DPS 基线；近10秒DPS只从后续正差分开始，逐击观察补最近锚点后的尾段或在 live 不可用时回退。
-- “有事件跳过”是维护诊断信息，只显示在详细主界面的当前区和紧接的下一区；若没有新跳过，再进入下一区时自动清除。Mini HUD 始终保留简短状态，不显示这条诊断提示。
-- `Diagnostic` 是默认的本地维护构建：详细页提供暂停/继续与点击导出，匿名逐事件归档单局上限 128 MiB。`Distribution` 不创建桌面对局归档，也不显示详细对局导出与逐事件记录控件；当前局状态只留在内存，并在明确的新 session 边界重置。1.7.7 两个档位均提供右上角“导出诊断”，用于收集支持信息与当前快照，不补造未记录的逐事件历史。战斗桥接不采集玩家昵称、平台账号或聊天。
+战斗参数、游戏字段、公式与调试基线维护在 [`docs/LC2_RUNTIME_PARAMETER_DEBUG_INDEX.zh-CN.md`](docs/LC2_RUNTIME_PARAMETER_DEBUG_INDEX.zh-CN.md)。
 
-## 按键宏
+环境要求：Windows、Python 3.13、`requirements-dev.txt`，以及构建 C# 插件所需的 `.NET 6 SDK` 与包含已生成 `BepInEx/interop/LC2.Core.dll` 的本地游戏目录。
 
-- 从右键菜单或显示设置打开“宏设置”。
-- 支持按一次、按住循环、开关循环；示例方案默认全部停用，新建宏从空动作列表开始，新建/默认宏最长运行 60 秒。
-- 主触发键和动作按键既可保留下拉选择，也可点击“录入”后直接按键；最长运行秒数在默认界面直接可改。
-- 开关循环会在再次按下主键或到达最长运行时间时停止；循环间隔放在“更多”高级设置中。
-- 宏只在 `LostCastle2.exe` 为前台时发送输入；切出游戏、游戏退出、修改配置或退出工具会停止并释放按键。
-- `Ctrl + Shift + F12` 紧急停止全部宏。
-
-## MOD 管理
-
-- 当前1.9.1沿用1.9.0目录，收录2个原有工具与84项社区MOD（90个功能文件、5,162,445 B）。12项新增、8项升级属于1.9.0；详细版本和来源见[1.9.0更新说明](docs/LC2_1.9.0_RELEASE_NOTES.zh-CN.md)与[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。按战斗、信息、房间、掉落等用途筛选，状态扫描在后台完成。
-- 灵魂石修改器支持配置、启动和删除盒子副本；金币编辑器随包提供登记 DLL，可一键安装到独占 BepInEx 插件目录，并只卸载自身文件。
-- 金币编辑器安装完成后可从 MOD 卡片直接启动游戏；进入游戏后可点击“打开 MOD 面板”或按 `F5`，输入数量并保存，返回主菜单再进入游戏生效。作者与文件信息见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
-- 社区目录剔除了旧版重复、测试、未完成、半成品和明确有 bug 的来源；每个条目显示作者、功能和使用方法，作者证据不足时明确标为“社区未署名”。
-- 明确带设置/操作界面的 MOD 会登记独立 `panel_hotkey`：未安装时提示先安装，游戏未运行时启动游戏，本次游戏启动后才安装时提示重启，已加载时切回游戏并代按面板键；丢钱等直接执行功能的快捷键不会被误判为面板。
-- 用户可把 DLL、ZIP、7Z、RAR 或文件夹放入工具箱旁的“用户MOD”，点击“添加 MOD”静态识别并编辑预览；完整清单、可选 `interaction.panel_hotkey` 与 AI 提示词见包内 `MOD自动添加说明.txt`。
-- 普通插件安装到各自独占目录；安装升级和卸载只移除哈希完全匹配的当前或已登记旧文件，修改过、未知或链接目标会保留；同名 DLL 冲突会阻止重复安装。BepInEx 前置整包和游戏文件覆盖不会按普通 MOD 自动添加。
-- 所有社区 MOD 共用工具箱固定的 BepInEx/Unity 运行时；来源包里的重复 core、Doorstop、cache、interop、联系方式与生成配置不进入社区载荷。
-- 首次安装 DLL MOD 复用初始化入口；1.9.1遇到已有不同 BepInEx 时自动备份并更新为配套版本，不再额外询问覆盖，保留既有MOD与配置，写入失败时恢复。DLL安装、更新和卸载要求游戏完全退出。
-- 首页、MOD页和主窗口左下角的“支持我们”均可悬停查看微信赞助码，点击打开微信、支付宝与完整说明。底栏另有 GitHub 与 [bilibili](https://space.bilibili.com/88048665?)。工具箱免费，欢迎自愿支持后续维护。
-
-## 开发与测试
-
-战斗参数、游戏字段、转换公式、协议/聚合/UI 映射、实测数值基线和已知 Bug 统一维护在 [`docs/LC2_RUNTIME_PARAMETER_DEBUG_INDEX.zh-CN.md`](docs/LC2_RUNTIME_PARAMETER_DEBUG_INDEX.zh-CN.md)。
-
-需要 Windows、Python 3.13，以及 `requirements-dev.txt` 中的依赖：
-
-注意：fresh clone 包含源码、合同与固定 7-Zip 组件，但不包含被 Git 排除的社区 MOD 载荷和 LC2 运行时二进制。运行下面的全量 `unittest`、`keyview.py --self-test` 或打包前，必须先按 `THIRD_PARTY_NOTICES.md`、`assets/community_mod_sources.json` 和运行时清单准备精确本地输入；未准备时只能运行不依赖这些载荷的聚焦测试，不能把缺载荷失败解释为源码回归。
+> 注意：新克隆的仓库包含源码、构建契约与固定 7-Zip 组件，不含被 Git 排除的社区 MOD 载荷与本地运行时二进制。未准备本地二进制输入时，依赖本地载荷的用例会自动跳过或需运行聚焦测试。
 
 ```powershell
 py -3 -m pip install -r requirements-dev.txt
@@ -100,44 +63,46 @@ py -3 -m unittest discover -s tests -p "test_*.py" -v
 py -3 keyview.py --self-test
 ```
 
-从源码运行：
+源码运行与界面演示检查：
 
 ```powershell
 py -3 keyview.py
+py -3 keyview.py --demo --show-page mods
+py -3 keyview.py --demo-large-values --show-page combat --show-combat-hud --window-size 1000x720 --tk-scaling 1.5
 ```
 
-无需移动鼠标即可打开指定页面或 HUD 做界面检查：
+构建安装包（建议使用 `-OutputRoot` 隔离新目录以保留旧包）：
 
 ```powershell
-py -3 keyview.py --demo --show-page combat --show-combat-hud
-py -3 keyview.py --demo-large-values --show-page combat --window-size 1000x720 --tk-scaling 1.5
-py -3 keyview.py --demo-large-values --show-page combat --show-combat-hud --demo-scenario CastleBridge --demo-room-index 100
+# 诊断候选包（含逐事件记录，仅供内测）
+.\build.ps1 -BuildProfile Diagnostic -OutputRoot artifacts\release\v2.0.0-diag
+
+# 群分享轻装主包 + 可选灵魂石修改器扩展包（默认 -SplitOptionalTrainer:$true）
+.\build.ps1 -BuildProfile Distribution -OutputRoot artifacts\release\v2.0.0-community
+
+# GitHub 公开包校验与构建（严格禁止任何第三方 MOD/修改器载荷）
+.\build-public.ps1 -ValidateOnly
+.\build-public.ps1 -OutputRoot artifacts\release\v2.0.0-public
 ```
 
-构建 Windows 目录包（默认维护诊断候选；只有明确发布时才选择分享档）：
+SeasonCake 账号零切换发布检查（默认 `--dry-run`，绝不切换本机默认 GitHub 账号）：
 
 ```powershell
-.\build.ps1 -BuildProfile Diagnostic
-.\build.ps1 -BuildProfile Distribution
+py -3 .\tools\publish_seasoncake_release.py --version 2.0.0 --step preflight --dry-run
 ```
-
-仓库包含固定版本的 7-Zip 运行组件及其许可证，clone 后可直接使用源码模式的压缩包识别。其他第三方 EXE、DLL、压缩包及生成的 `third_party/community_mods` 载荷不会提交到 Git。打包前需在本机准备 `THIRD_PARTY_NOTICES.md` 和 `assets/community_mod_catalog.json` 登记的精确输入；`build.ps1` 会核对数量、大小和 SHA-256，缺失或不一致时直接停止。
-
-实时桥接见 [`game_plugins/LC2CombatBridge/README.zh-CN.md`](game_plugins/LC2CombatBridge/README.zh-CN.md)。Bridge 1.7.4 继续使用匿名身份完整性门：局中发布已证明的逐玩家造成/Boss实时过程值，承伤继续使用玩家根逐击观察；多人 network SyncEnd 或单人结算 UI 的完整最终记录通过身份门后，造成/Boss/承伤才作为官方结算原样覆盖。进程首次续接允许完整非零Damage/Boss live种子恢复已有累计，后续同进程新局仍要求归零；缺失、碰撞、额外记录或槽位不完整时不伪造官方值。可信单人结算UI即使暂时没有完整record也会以最后实时估算结束session，避免遗留假活动局。诊断档打开既有高频观测，分享档只保留低频启动、连接与错误支持信号；二者的数值路径相同且都不修改游戏状态。
 
 ## 数据与安全边界
 
-- 按键悬浮窗只查询 Windows 按键状态，不向游戏注入代码。
-- 队伍状态与配装助手读取游戏当前状态，昵称/背包仅保存在本机覆盖刷新的功能快照；配装操作须手动确认。装备与附魔应用于当前角色，灵魂石使用游戏自身保存流程。
-- 宏只发送用户显式配置的输入，不应包含无人值守玩法或规避游戏限制的功能。
-- 研究探针只观察已经结算的战斗状态，不修改伤害、掉落、存档或网络状态。
-- 第三方工具不继承上述只读保证；盒子只对登记版本做固定哈希校验，并执行对应的受管复制、安装、卸载或显式启动。
-- 仓库不会提交游戏 DLL、生成的 interop、日志、截图、本机配置或打包产物。
+- 按键悬浮窗只读取 Windows 按键状态，不向游戏注入代码；宏仅在 `LostCastle2.exe` 前台时发送显式配置输入。
+- `LC2CombatBridge 2.0.0` 为只读战斗桥接，不采集昵称、平台账号或聊天；正式分享档不写入逐事件对局归档，只在内存中维护当前局统计。
+- `LC2ToolboxFeatures 2.0.0` 的队伍状态与内置显示模块仅操作本地状态或可逆 Unity 渲染设置；营地配装写入须手动确认且限定营地。
+- 第三方 MOD 与修改器不继承只读保证；工具箱严格按目录登记的大小和 SHA-256 校验，仅执行受管安装、卸载或显式启动，绝不静默删除修改过或未知文件。
+- 仓库不提交游戏 DLL、生成的 interop、日志、截图、本机配置、第三方载荷或打包产物。
 
-架构见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)，协作规则见 [`CONTRIBUTING.md`](CONTRIBUTING.md)，安全问题见 [`SECURITY.md`](SECURITY.md)。
+架构见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)，协作规则见 [`CONTRIBUTING.md`](CONTRIBUTING.md)，安全说明见 [`SECURITY.md`](SECURITY.md)。
 
 ## 许可与声明
 
-本项目源码使用 [MIT License](LICENSE)。游戏代码、美术资源、名称、商标和第三方工具不在本许可范围内。
+本项目源码使用 [MIT License](LICENSE)。游戏代码、美术资源、名称、商标和第三方工具/MOD 不在本许可范围内；公开包第三方声明见 [`PUBLIC_CORE_THIRD_PARTY_NOTICES.md`](PUBLIC_CORE_THIRD_PARTY_NOTICES.md)。
 
 本项目是非官方玩家项目，与 Hunter Studio、Another Indie 或游戏发行方无从属或背书关系。使用者需自行拥有合法游戏副本。

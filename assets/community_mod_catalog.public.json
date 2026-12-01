@@ -55,24 +55,25 @@
       "id": "enhancement-plan",
       "display": {
         "name": "LC2 增强计划",
-        "version": "5.0.0",
+        "version": "5.8.0",
         "author": "茶橘柚、空容、刺心、木亦",
-        "summary": "提供多项战斗、掉落与便利功能调节",
-        "usage_hint": "安装后启动游戏，可在工具箱点击“打开 MOD 面板”；键盘操作为 F3 或 Shift+Q，首次启动会生成默认配置。F3 与动态血量等 MOD 冲突时可改用 Shift+Q。"
+        "summary": "提供 1–6 村挑战区分、房间数、角色增强、掉落与便利功能调节",
+        "usage_hint": "安装后启动游戏，按 F3 或 Shift+Q 打开设置面板；5.8.0 新增 1–6 村挑战区分、房间数设置及禁止救援/自定义复活/禁止净化诅咒模块，并修复诡谲铠甲复活与拾取卡退问题。"
       },
       "operation": {
         "kind": "bepinex_plugin",
-        "expected_filename": "LC2EnhancementPlan_v5.0.0.dll",
+        "expected_filename": "LC2EnhancementPlan_v5.8.0.dll",
         "bundled": false,
         "files": [
           {
-            "path": "LC2EnhancementPlan_v5.0.0.dll",
-            "sha256": "0B4CEC387EA2634AA8F96E78CDD5E214B5A00629F81CB4181F5B2C67AEEA5899",
-            "size_bytes": 331264
+            "path": "LC2EnhancementPlan_v5.8.0.dll",
+            "sha256": "EAF34314B7CC2BE01996A336CD0CA34DB024BBF56215D0C574F6FE947100C9C2",
+            "size_bytes": 615424
           }
         ],
         "provides": [
-          "lc2enhancementplan_v5.0.0.dll"
+          "lc2enhancementplan_v5.0.0.dll",
+          "lc2enhancementplan_v5.8.0.dll"
         ],
         "hotkeys": [
           "F3",
@@ -84,22 +85,29 @@
             "path": "LC2EnhancementPlan_v4.8.dll",
             "sha256": "C066736FEC2074527925F8A4B587B82621F7C0179B5735D032CBC69B3A7760E7",
             "size_bytes": 328192
+          },
+          {
+            "path": "LC2EnhancementPlan_v5.0.0.dll",
+            "sha256": "0B4CEC387EA2634AA8F96E78CDD5E214B5A00629F81CB4181F5B2C67AEEA5899",
+            "size_bytes": 331264
           }
-        ]
+        ],
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 实机通过加载与核心钩子验证（16/16 剧情房与角色增强无报错）。"
       },
       "integrity_policy": {
-        "version_note": "curated community bundle 5.0.0",
-        "author_source": "5.0.0 DLL 内嵌作者团队署名“茶橘柚、空容、刺心、木亦”与 F3/Shift+Q 面板提示",
+        "version_note": "curated community bundle 5.8.0",
+        "author_source": "5.8.0 DLL 内嵌署名“茶橘柚、空容、刺心、木亦”与随包更新说明",
         "author_channel": "local community package",
-        "sha256": "0B4CEC387EA2634AA8F96E78CDD5E214B5A00629F81CB4181F5B2C67AEEA5899",
-        "size_bytes": 331264,
+        "sha256": "EAF34314B7CC2BE01996A336CD0CA34DB024BBF56215D0C574F6FE947100C9C2",
+        "size_bytes": 615424,
         "signature_status": "not_assessed",
         "risk_level": "high",
         "capabilities": [
           "gameplay modification"
         ],
         "redistribution_status": "public_core_user_supplied_required",
-        "source_redistribution_status": "maintainer_authorized_public_bundle_2026-09-02"
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
       }
     },
     {
@@ -185,6 +193,605 @@
         ],
         "redistribution_status": "public_core_user_supplied_required",
         "source_redistribution_status": "maintainer_authorized_public_bundle_2026-09-02"
+      }
+    },
+    {
+      "id": "hex-body-core",
+      "display": {
+        "name": "海克斯锻体 · 主模组",
+        "version": "0.4.671",
+        "author": "懒虫桑",
+        "summary": "大型海克斯构筑与锻体玩法核心（含基础抽奖、公共结算与联机同步）",
+        "usage_hint": "安装后重启游戏生效（默认 F2 相关交互）。所有“海克斯锻体附属”均依赖本主模组；联机需与房主保持相同版本和已启用的附属组合。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "海克斯锻体.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "海克斯锻体.dll",
+            "sha256": "BD6991FC87C82393BD648A3D8B180C4FABDE320E687CCB287CE164B426688749",
+            "size_bytes": 7045632
+          }
+        ],
+        "provides": [
+          "海克斯锻体.dll"
+        ],
+        "hotkeys": [
+          "F2"
+        ],
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 实机通过加载验证（423/423 补丁 0 失败）；联机需全员版本对齐。",
+        "suite_id": "hex-body",
+        "suite_role": "core"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 0.4.671",
+        "author_source": "海克斯锻体工具箱 v0.2.14 内嵌署名“作者：懒虫桑”与 BepInPlugin 0.4.671",
+        "author_channel": "local community package",
+        "sha256": "BD6991FC87C82393BD648A3D8B180C4FABDE320E687CCB287CE164B426688749",
+        "size_bytes": 7045632,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "hex-body-otherworld",
+      "display": {
+        "name": "海克斯锻体附属 · 异世界同伴",
+        "version": "0.4.671",
+        "author": "懒虫桑",
+        "summary": "为海克斯锻体新增多位异世界同伴与专属技能机制",
+        "usage_hint": "需先安装“海克斯锻体 · 主模组”后生效；联机请与房主保持相同版本。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "海克斯锻体附属-异世界同伴.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "海克斯锻体附属-异世界同伴.dll",
+            "sha256": "3EBFE85E182AC682AD444721A05BFFEC97E92484B7B108B7667EA12A53BC37BB",
+            "size_bytes": 451072
+          }
+        ],
+        "provides": [
+          "海克斯锻体附属-异世界同伴.dll"
+        ],
+        "hotkeys": [
+          "F2"
+        ],
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 与主模组联合实机验证通过（153/153 补丁 0 失败）。",
+        "requires": [
+          "hex-body-core"
+        ],
+        "suite_id": "hex-body",
+        "suite_role": "addon"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 0.4.671",
+        "author_source": "海克斯锻体工具箱 v0.2.14 模块目录（作者：懒虫桑）",
+        "author_channel": "local community package",
+        "sha256": "3EBFE85E182AC682AD444721A05BFFEC97E92484B7B108B7667EA12A53BC37BB",
+        "size_bytes": 451072,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "hex-body-sin-trial",
+      "display": {
+        "name": "海克斯锻体附属 · 诡谲恶罪试练",
+        "version": "0.4.648",
+        "author": "懒虫桑",
+        "summary": "为海克斯锻体新增区域恶罪试练、难度词条与队伍同步界面",
+        "usage_hint": "需先安装“海克斯锻体 · 主模组”后生效；试练开启与抵消在游戏内由房主操作，联机需对齐版本。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "海克斯科技附属-诡谲恶罪试练.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "海克斯科技附属-诡谲恶罪试练.dll",
+            "sha256": "E4BA2D2A46A2813457942B6A20FB0AA1116B032042897E640A347EC9A9AAC31C",
+            "size_bytes": 111616
+          }
+        ],
+        "provides": [
+          "海克斯科技附属-诡谲恶罪试练.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 与主模组联合实机验证通过（35/35 补丁 0 失败）。",
+        "requires": [
+          "hex-body-core"
+        ],
+        "suite_id": "hex-body",
+        "suite_role": "addon"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 0.4.648",
+        "author_source": "海克斯锻体工具箱 v0.2.14 模块目录（作者：懒虫桑）",
+        "author_channel": "local community package",
+        "sha256": "E4BA2D2A46A2813457942B6A20FB0AA1116B032042897E640A347EC9A9AAC31C",
+        "size_bytes": 111616,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "hex-body-inscription",
+      "display": {
+        "name": "海克斯锻体附属 · 刻印强化",
+        "version": "0.4.646",
+        "author": "懒虫桑",
+        "summary": "为海克斯锻体新增刻印强化大师、18 项武器刻印强化及 9 项通用强化",
+        "usage_hint": "需先安装“海克斯锻体 · 主模组”后生效；进入关卡时按手上武器类型与已激活刻印触发强化。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "海克斯锻体附属-刻印强化.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "海克斯锻体附属-刻印强化.dll",
+            "sha256": "B906B870D0DFD86AC2DD0A139C83F3AEEFEA57954979585C18802F49088FC4A4",
+            "size_bytes": 167936
+          }
+        ],
+        "provides": [
+          "海克斯锻体附属-刻印强化.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 与主模组联合实机验证通过（60/60 补丁 0 失败）。",
+        "requires": [
+          "hex-body-core"
+        ],
+        "suite_id": "hex-body",
+        "suite_role": "addon"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 0.4.646",
+        "author_source": "海克斯锻体工具箱 v0.2.14 模块目录（作者：懒虫桑）",
+        "author_channel": "local community package",
+        "sha256": "B906B870D0DFD86AC2DD0A139C83F3AEEFEA57954979585C18802F49088FC4A4",
+        "size_bytes": 167936,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "hex-body-curse-reverse",
+      "display": {
+        "name": "海克斯锻体附属 · 诅咒宝藏反转",
+        "version": "0.4.635",
+        "author": "懒虫桑",
+        "summary": "为海克斯锻体新增诅咒宝藏反转购买与对应战斗收益",
+        "usage_hint": "需先安装“海克斯锻体 · 主模组”后生效；可在局内消耗资源激活诅咒反转效果。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "海克斯锻体附属-诅咒宝藏反转.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "海克斯锻体附属-诅咒宝藏反转.dll",
+            "sha256": "E258E212C985E64F8FC9A8C6C1440DA0DE95B948B6EAA8D250CB6C795D3F8BAC",
+            "size_bytes": 64512
+          }
+        ],
+        "provides": [
+          "海克斯锻体附属-诅咒宝藏反转.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 与主模组联合实机验证通过（6/6 补丁 0 失败）。",
+        "requires": [
+          "hex-body-core"
+        ],
+        "suite_id": "hex-body",
+        "suite_role": "addon"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 0.4.635",
+        "author_source": "海克斯锻体工具箱 v0.2.14 模块目录（作者：懒虫桑）",
+        "author_channel": "local community package",
+        "sha256": "E258E212C985E64F8FC9A8C6C1440DA0DE95B948B6EAA8D250CB6C795D3F8BAC",
+        "size_bytes": 64512,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "hex-body-treasure",
+      "display": {
+        "name": "海克斯锻体附属 · 宝藏强化",
+        "version": "0.4.634",
+        "author": "懒虫桑",
+        "summary": "为海克斯锻体新增冰系/雷击等宝藏二选一强化效果",
+        "usage_hint": "需先安装“海克斯锻体 · 主模组”后生效；获得对应宝藏后可消耗魔铁锭强化。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "海克斯锻体附属-宝藏强化.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "海克斯锻体附属-宝藏强化.dll",
+            "sha256": "FA6993358460058339A49343493FB57AC195B280E50CD458F3E055DA65B14805",
+            "size_bytes": 24064
+          }
+        ],
+        "provides": [
+          "海克斯锻体附属-宝藏强化.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 与主模组联合实机验证通过（1/1 补丁 0 失败）。",
+        "requires": [
+          "hex-body-core"
+        ],
+        "suite_id": "hex-body",
+        "suite_role": "addon"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 0.4.634",
+        "author_source": "海克斯锻体工具箱 v0.2.14 模块目录（作者：懒虫桑）",
+        "author_channel": "local community package",
+        "sha256": "FA6993358460058339A49343493FB57AC195B280E50CD458F3E055DA65B14805",
+        "size_bytes": 24064,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "hex-body-lord-anger",
+      "display": {
+        "name": "海克斯锻体附属 · 领主之怒",
+        "version": "0.4.650",
+        "author": "懒虫桑",
+        "summary": "为海克斯锻体新增领主之怒难度档位、幸运值、意向设置与关联奖池奖励",
+        "usage_hint": "需先安装“海克斯锻体 · 主模组”后生效；难度档位与意向可在游戏内设置。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "海克斯锻体附属-领主之怒.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "海克斯锻体附属-领主之怒.dll",
+            "sha256": "B20C34E7BE3536C029F0059FD98A696576447E97011583AECB781095E0C25C8A",
+            "size_bytes": 88064
+          }
+        ],
+        "provides": [
+          "海克斯锻体附属-领主之怒.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 与主模组联合实机验证通过（9/9 补丁 0 失败）。",
+        "requires": [
+          "hex-body-core"
+        ],
+        "suite_id": "hex-body",
+        "suite_role": "addon"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 0.4.650",
+        "author_source": "海克斯锻体工具箱 v0.2.14 模块目录（作者：懒虫桑）",
+        "author_channel": "local community package",
+        "sha256": "B20C34E7BE3536C029F0059FD98A696576447E97011583AECB781095E0C25C8A",
+        "size_bytes": 88064,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "rune-slash-bleed",
+      "display": {
+        "name": "斩击与流血增强（血斩）",
+        "version": "2.3.2",
+        "author": "脆毛肚",
+        "summary": "原创流血斩击流派重做与无形之刃、审判沙漏、红刃斧等宝藏增强",
+        "usage_hint": "安装后重启游戏生效，仅本地个人生效且不限房主/客机（快捷键 Alt+C / F2）；安装新版前请先移除旧版“流血旧版复原”。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2斩击与流血增强V2.3.2.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2斩击与流血增强V2.3.2.dll",
+            "sha256": "C22FD40260B9AB357FE999D27363D0C53A6A056F7DFFE6C3A13055AB82D99386",
+            "size_bytes": 292864
+          }
+        ],
+        "provides": [
+          "lc2斩击与流血增强v2.3.2.dll"
+        ],
+        "hotkeys": [
+          "Alt+C",
+          "F2"
+        ],
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 实机通过加载验证（0 报错）。"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 2.3.2",
+        "author_source": "2.3.2 随包更新公告署名“脆毛肚”",
+        "author_channel": "local community package",
+        "sha256": "C22FD40260B9AB357FE999D27363D0C53A6A056F7DFFE6C3A13055AB82D99386",
+        "size_bytes": 292864,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "camp-black-market",
+      "display": {
+        "name": "营地黑市武器 5 选 1（锁定刷新）",
+        "version": "2.1.14",
+        "author": "Ciel",
+        "summary": "将营地哥布林黑市武器出售位扩展为 5 选 1，支持词条提升与锁定刷新",
+        "usage_hint": "安装后重启游戏生效（本地安装即可）；在营地黑市按武器技能键可锁定 1 把武器刷新，5 个武器位共享原版限购计数。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2BlackMarket.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2BlackMarket.dll",
+            "sha256": "48411B3DA436F507FABD054826E061EC1208EADD2F5ABA5B41CA01954C386525",
+            "size_bytes": 65536
+          }
+        ],
+        "provides": [
+          "lc2blackmarket.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 实机通过加载验证（11 项补丁 0 报错）。"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 2.1.14",
+        "author_source": "2.1.14 DLL 日志“by Ciel”与随包说明署名",
+        "author_channel": "local community package",
+        "sha256": "48411B3DA436F507FABD054826E061EC1208EADD2F5ABA5B41CA01954C386525",
+        "size_bytes": 65536,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "treasure-drop-weight",
+      "display": {
+        "name": "宝藏权重揭示",
+        "version": "1.3.0",
+        "author": "脆毛肚",
+        "summary": "实时监测显性/隐性宝藏权重、计算掉落池偏向并在卡片显示隐藏权重",
+        "usage_hint": "安装后重启游戏，按 F8 打开权重面板并支持输入宝藏名反查前置宝藏；若与按键显示器 F8 冲突可在按键设置或配置文件改键。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2宝藏权重揭示V1.3.0.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2宝藏权重揭示V1.3.0.dll",
+            "sha256": "F1A13F31366FD6076680C3ABCD46F1A0090B86F7A0A3AE2EC883B7DC37FBADA6",
+            "size_bytes": 72192
+          }
+        ],
+        "provides": [
+          "lc2宝藏权重揭示v1.3.0.dll"
+        ],
+        "hotkeys": [
+          "F8"
+        ],
+        "compat_status": "verified_1201",
+        "panel_hotkey": "F8",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 实机通过权重读取与界面挂载验证（0 报错）。"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.3.0",
+        "author_source": "1.3.0 DLL 内嵌署名“Presented By 脆毛肚”与随包更新日志",
+        "author_channel": "local community package",
+        "sha256": "F1A13F31366FD6076680C3ABCD46F1A0090B86F7A0A3AE2EC883B7DC37FBADA6",
+        "size_bytes": 72192,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "team-stats",
+      "display": {
+        "name": "查队友背包与状态面板",
+        "version": "1.4.0",
+        "author": "茶橘柚",
+        "summary": "在游戏内查看队友血量、资源、背包物品、刻印、灵魂石与炼金（带图标与播报）",
+        "usage_hint": "安装后重启游戏，默认按 F6 打开/关闭面板（可拖动并折叠分区）；与“玩家实时属性”等同为 F6 的面板建议错开按键。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2TeamStats.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2TeamStats.dll",
+            "sha256": "ABB1BA73DFD8D77C351CA79911E8C1112C9B653AC38B6F18852188BD6BA17CE1",
+            "size_bytes": 80384
+          }
+        ],
+        "provides": [
+          "lc2teamstats.dll"
+        ],
+        "hotkeys": [
+          "F6"
+        ],
+        "compat_status": "verified_1201",
+        "panel_hotkey": "F6",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 实机验证主功能可用（F6 面板与掉落统计 0 报错；新版自动跳过可选 GMTools 防作弊监控钩子）。"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.4.0",
+        "author_source": "1.4.0 DLL 与随包说明署名“作者：茶橘柚”",
+        "author_channel": "local community package",
+        "sha256": "ABB1BA73DFD8D77C351CA79911E8C1112C9B653AC38B6F18852188BD6BA17CE1",
+        "size_bytes": 80384,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "pinned-first-inscription",
+      "display": {
+        "name": "第一刻印常驻",
+        "version": "1.0.0",
+        "author": "社区未署名",
+        "summary": "让每类武器的第一套刻印始终常驻生效，选择第二/三套时自动叠加第一套",
+        "usage_hint": "安装后重启游戏自动生效，无快捷键；仅作用于本地角色且不修改存档，启动时会自动核验补丁完整性。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "第一刻印常驻.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "第一刻印常驻.dll",
+            "sha256": "88E22FBAE42C1136AD2678F4F19E6B7064774666638459E2C874938932DD6E58",
+            "size_bytes": 16384
+          }
+        ],
+        "provides": [
+          "第一刻印常驻.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 实机通过加载验证（自检 16/16 通过）。"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.0.0",
+        "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "88E22FBAE42C1136AD2678F4F19E6B7064774666638459E2C874938932DD6E58",
+        "size_bytes": 16384,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "ethereal-toolbox",
+      "display": {
+        "name": "虚灵工具箱（局内配装与材料面板）",
+        "version": "1.3.5",
+        "author": "社区未署名",
+        "summary": "游戏内提供材料、物品、灵魂石、流派配置导入导出与武器附魔五大面板",
+        "usage_hint": "安装后重启游戏，按 F10 呼出/隐藏主界面（随包携带 UniverseLib 依赖）；若与火龙增强 F10 冲突请错开按键。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "EtherealToolbox.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "EtherealToolbox.dll",
+            "sha256": "C9B29DBB2F244414139E541B8C917BB0E41E2EE6BCB598B2FFFFBDF2A9F06740",
+            "size_bytes": 308224
+          },
+          {
+            "path": "UniverseLib.IL2CPP.Interop.dll",
+            "sha256": "6843661434B31569D3F2424138EA230E7A9422DE67F91B6EA1AAF1366CE1F7B0",
+            "size_bytes": 2858496
+          }
+        ],
+        "provides": [
+          "etherealtoolbox.dll"
+        ],
+        "hotkeys": [
+          "F10"
+        ],
+        "compat_status": "verified_1201",
+        "panel_hotkey": "F10",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 实机验证通过（F10 面板与中文 TMP 字体正常，0 报错）。"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.3.5",
+        "author_source": "鱼塘整合包内 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "C9B29DBB2F244414139E541B8C917BB0E41E2EE6BCB598B2FFFFBDF2A9F06740",
+        "size_bytes": 308224,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
       }
     },
     {
@@ -312,7 +919,9 @@
             "sha256": "9DB7675D86935E3033FBF014FC260D21DDC78D837C493F4F0DD256C9A869DA4C",
             "size_bytes": 258048
           }
-        ]
+        ],
+        "compat_status": "outdated_1201",
+        "compat_reason": "12/1 游戏版本移除了 CreatureRuntimeData.ApplyPendingNetworkHpDamageNow，当前版本暂不可用，待原作者更新。"
       },
       "integrity_policy": {
         "version_note": "curated community bundle 1.2（包版本）",
@@ -496,25 +1105,25 @@
       "id": "lightning-enhance-plate",
       "display": {
         "name": "雷击与电花流派增强",
-        "version": "2.7.2",
+        "version": "2.8.0",
         "author": "脆毛肚",
-        "summary": "包含雷击、电花两个分支；雷击默认按直接攻击计算，电花默认限法师/法杖",
-        "usage_hint": "安装后重启游戏，分别在 config 中调节雷击与电花参数；2.7.2已取消旧版面板。客机伤害补报来自原作者说明，实际联机组合尚未逐项核验。"
+        "summary": "同时强化雷击流派与电花流派宝藏联动，支持客机伤害补发与配置调节",
+        "usage_hint": "安装后重启游戏生效，无游戏内快捷键面板，可在 BepInEx 配置文件夹修改各项参数；与旧版单 DLL 雷系模组请勿混装，实际联机组合尚未逐项核验。"
       },
       "operation": {
         "kind": "bepinex_plugin",
-        "expected_filename": "LC2电花流派增强方案V2.7.2.dll",
+        "expected_filename": "LC2电花流派增强方案V2.8.0.dll",
         "bundled": false,
         "files": [
           {
-            "path": "LC2电花流派增强方案V2.7.2.dll",
-            "sha256": "5EBBE8F407D5EF1C298F79F46B02FC7CE6C872B5F631535F97A826DA9A54C993",
-            "size_bytes": 44032
+            "path": "LC2电花流派增强方案V2.8.0.dll",
+            "sha256": "07C8DFB96CDD751D826869E9A0F6E07FE710576A8C6BC6C543AABEBC0F130C0A",
+            "size_bytes": 46592
           },
           {
-            "path": "LC2雷击流派增强方案V2.7.2.dll",
-            "sha256": "7238FDC3DAEFB27EA3EF5F75EB3822F0F3083943447CA8D5DED02613FF778E61",
-            "size_bytes": 73216
+            "path": "LC2雷击流派增强方案V2.8.0.dll",
+            "sha256": "0F0657E61C681986A72D7ABAFC8FFB510315EA96741B3989B341CC17D3C6834C",
+            "size_bytes": 59904
           }
         ],
         "provides": [
@@ -531,19 +1140,21 @@
           "LC2LightningEnhancePlatev1.1.0.dll",
           "LC2LightningEnhancePlatePanel.dll",
           "LC2LightlingSystemUpgradeV2.5.2.dll",
-          "LC2LightlingSystemUpgradeV2.6.1.dll"
+          "LC2LightlingSystemUpgradeV2.6.1.dll",
+          "lc2电花流派增强方案v2.8.0.dll",
+          "lc2雷击流派增强方案v2.8.0.dll"
         ],
         "hotkeys": [],
         "superseded_files": [
           {
             "path": "LC2LightlingSystemUpgradeV2.2.0.dll",
-            "size_bytes": 56320,
-            "sha256": "37769266F5F1D6BA1544EB41358B7583CF82537BA33DF0229C3E1383D232EFE0"
+            "sha256": "37769266F5F1D6BA1544EB41358B7583CF82537BA33DF0229C3E1383D232EFE0",
+            "size_bytes": 56320
           },
           {
             "path": "LC2LightlingSystemUpgradePanel.dll",
-            "size_bytes": 31744,
-            "sha256": "2239EE9F2BB17189BD47595F9EDB6C75D7214ED7283098F8347E3F19C732A58D"
+            "sha256": "2239EE9F2BB17189BD47595F9EDB6C75D7214ED7283098F8347E3F19C732A58D",
+            "size_bytes": 31744
           },
           {
             "path": "LC2LightningEnhancePlatev1.0.1.dll",
@@ -552,13 +1163,13 @@
           },
           {
             "path": "LC2LightningEnhancePlatev1.1.0.dll",
-            "size_bytes": 39936,
-            "sha256": "377660D5AA0B3A03152E44BFABCBBCF82B77790A953EEA7150F0AAB63C793BC0"
+            "sha256": "377660D5AA0B3A03152E44BFABCBBCF82B77790A953EEA7150F0AAB63C793BC0",
+            "size_bytes": 39936
           },
           {
             "path": "LC2LightningEnhancePlatePanel.dll",
-            "size_bytes": 23040,
-            "sha256": "CD23E449E51DDE6A4C0A94CCDE4502BE2892109776BA5C053A2DDAED8324A924"
+            "sha256": "CD23E449E51DDE6A4C0A94CCDE4502BE2892109776BA5C053A2DDAED8324A924",
+            "size_bytes": 23040
           },
           {
             "path": "LC2LightlingSystemUpgradePanel.dll",
@@ -589,22 +1200,34 @@
             "path": "LC2LightlingSystemUpgradeV2.6.1.dll",
             "sha256": "4717EFC679E1DBFA71F24E906552BFB6AD3D9DA1FFBAB049519A5B6FDE651C5B",
             "size_bytes": 79360
+          },
+          {
+            "path": "LC2电花流派增强方案V2.7.2.dll",
+            "sha256": "5EBBE8F407D5EF1C298F79F46B02FC7CE6C872B5F631535F97A826DA9A54C993",
+            "size_bytes": 44032
+          },
+          {
+            "path": "LC2雷击流派增强方案V2.7.2.dll",
+            "sha256": "7238FDC3DAEFB27EA3EF5F75EB3822F0F3083943447CA8D5DED02613FF778E61",
+            "size_bytes": 73216
           }
-        ]
+        ],
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 实机通过双模块加载验证（0 报错）。"
       },
       "integrity_policy": {
-        "version_note": "curated community bundle 2.7.2",
-        "author_source": "9月8日群文件上传截图与2.2.0面板内署名脆毛肚；主程序及面板BepInPlugin 2.2.0、随包2.2.0更新说明；2026-10-11原包说明、DLL元数据和作者提供截图核对。",
+        "version_note": "curated community bundle 2.8.0",
+        "author_source": "2.8.0 随包更新日志与脆毛肚系列署名",
         "author_channel": "local community package",
-        "sha256": "5EBBE8F407D5EF1C298F79F46B02FC7CE6C872B5F631535F97A826DA9A54C993",
-        "size_bytes": 44032,
+        "sha256": "07C8DFB96CDD751D826869E9A0F6E07FE710576A8C6BC6C543AABEBC0F130C0A",
+        "size_bytes": 46592,
         "signature_status": "not_assessed",
         "risk_level": "high",
         "capabilities": [
           "gameplay modification"
         ],
         "redistribution_status": "public_core_user_supplied_required",
-        "source_redistribution_status": "maintainer_selected_for_1.9.0_group_2026-10-11"
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
       }
     },
     {
@@ -700,7 +1323,9 @@
             "sha256": "038A921150C190EB1F5682C9386147CF110D65FD735E790FDD2ED2EC59EC549A",
             "size_bytes": 107008
           }
-        ]
+        ],
+        "compat_status": "outdated_1201",
+        "compat_reason": "12/1 游戏版本移除了 CreatureRuntimeData.ApplyPendingNetworkHpDamageNow，当前版本暂不可用，待原作者更新。"
       },
       "integrity_policy": {
         "version_note": "curated community bundle 11.7",
@@ -721,10 +1346,10 @@
       "id": "loot-combat-enhancement",
       "display": {
         "name": "战利品自选与战斗增强",
-        "version": "2.8.0",
+        "version": "2.8.1",
         "author": "rlyons（修改版上传）",
-        "summary": "调整战利品自选与掉落，支持分别设置装备品质来源",
-        "usage_hint": "安装后重启游戏，按 F7 打开面板。2.8.0将营地商人、开箱混沌装备升品和石座/祭坛品质分别控制，并修正自选候选兜底；请检查旧配置中的开关，与增强计划组合效果尚未实战验证。"
+        "summary": "调整战利品自选、区域重铸与掉落品质来源，支持一键总开关",
+        "usage_hint": "安装后重启游戏，按 F7 打开面板。2.8.1 延续营地商人、开箱混沌装备升品与石座品质分别控制；请检查旧配置开关。"
       },
       "operation": {
         "kind": "bepinex_plugin",
@@ -733,8 +1358,8 @@
         "files": [
           {
             "path": "LC2LootWeightPatch.dll",
-            "sha256": "4D6CA50762804119595B396C1C2017498501CCC22A4CBC44E7E7AB21BB09DB69",
-            "size_bytes": 98304
+            "sha256": "F6BF5DD0F88B2544238B38D0AF41952266659DCA996F0ECE4EFE1BA1BDD449D0",
+            "size_bytes": 99840
           }
         ],
         "provides": [
@@ -749,22 +1374,29 @@
             "path": "LC2LootWeightPatch.dll",
             "sha256": "524342AC2C0A49AAC13C582AC79DBC11B1BCAA293A25CB345C896EC88CCB563C",
             "size_bytes": 95232
+          },
+          {
+            "path": "LC2LootWeightPatch.dll",
+            "sha256": "4D6CA50762804119595B396C1C2017498501CCC22A4CBC44E7E7AB21BB09DB69",
+            "size_bytes": 98304
           }
-        ]
+        ],
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 实机验证主功能可用（F7 面板与 62/64 补丁生效，0 报错；自动跳过 2 个可选强化按钮钩子）。"
       },
       "integrity_policy": {
-        "version_note": "curated community bundle 2.8.0",
-        "author_source": "2026-09-15截图上传者rlyons；原包MOD使用说明V2.8.0和BepInPlugin 2.8.0。修改版作者未独立确认，保留上传者标注。",
+        "version_note": "curated community bundle 2.8.1",
+        "author_source": "2.8.1 DLL 元数据与原 rlyons 上传记录",
         "author_channel": "local community package",
-        "sha256": "4D6CA50762804119595B396C1C2017498501CCC22A4CBC44E7E7AB21BB09DB69",
-        "size_bytes": 98304,
+        "sha256": "F6BF5DD0F88B2544238B38D0AF41952266659DCA996F0ECE4EFE1BA1BDD449D0",
+        "size_bytes": 99840,
         "signature_status": "not_assessed",
         "risk_level": "high",
         "capabilities": [
           "gameplay modification"
         ],
         "redistribution_status": "public_core_user_supplied_required",
-        "source_redistribution_status": "maintainer_selected_for_1.8.0_group_2026-09-15"
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
       }
     },
     {
@@ -959,16 +1591,40 @@
       "id": "dual-blades-overhaul",
       "display": {
         "name": "双刀流派增强",
-        "version": "1.1.0",
+        "version": "2.0.0",
         "author": "脆毛肚",
-        "summary": "调整双刀连击与刻印效果，更新客机生效方案",
-        "usage_hint": "安装后重启游戏，按 F8 打开配置面板。主插件与面板成对安装；客机效果按原说明，工具箱未逐项实战验证。"
+        "summary": "强化刀锋战士与利刃舞女刻印连击机制，支持客机伤害补发",
+        "usage_hint": "安装后重启游戏自动生效，无独立快捷键面板。2.0.0 精简为单文件，刀锋战士连击上限 +2 且按点数增攻，利刃舞女移动积蓄连击并提升移速。"
       },
       "operation": {
         "kind": "bepinex_plugin",
-        "expected_filename": "LC2DualBladesOverhaulV1.1.0.dll",
+        "expected_filename": "LC2双刀职业增强V2.0.0.dll",
         "bundled": false,
         "files": [
+          {
+            "path": "LC2双刀职业增强V2.0.0.dll",
+            "sha256": "FE5897BF5FDF58FBF1394A018BE6D3CA1C678317F2E2C145E982866F1D2383A9",
+            "size_bytes": 18944
+          }
+        ],
+        "provides": [
+          "LC2DualBladesOverhaulPanle.dll",
+          "LC2DualBladesOverhaulV1.1.0.dll",
+          "LC2DualBladesOverhaulV1.0.0.dll",
+          "lc2双刀职业增强v2.0.0.dll"
+        ],
+        "hotkeys": [],
+        "superseded_files": [
+          {
+            "path": "LC2DualBladesOverhaulPanle.dll",
+            "sha256": "D7C588D59DFDE210A24FEAABFA7713E543040596B5734C68CC5DD7E7B81FD80B",
+            "size_bytes": 19456
+          },
+          {
+            "path": "LC2DualBladesOverhaulV1.0.0.dll",
+            "sha256": "04E32BF33DFD632EFEF6F3C55804C6AFA52DBFDD07A23C415769AFB76E432D23",
+            "size_bytes": 28160
+          },
           {
             "path": "LC2DualBladesOverhaulPanle.dll",
             "sha256": "E602CD855017D803389B94BEFA857E73C84E585636A4978069DC17EB40B4E03F",
@@ -980,41 +1636,22 @@
             "size_bytes": 23040
           }
         ],
-        "provides": [
-          "LC2DualBladesOverhaulPanle.dll",
-          "LC2DualBladesOverhaulV1.1.0.dll",
-          "LC2DualBladesOverhaulV1.0.0.dll"
-        ],
-        "hotkeys": [
-          "F8"
-        ],
-        "panel_hotkey": "F8",
-        "superseded_files": [
-          {
-            "path": "LC2DualBladesOverhaulPanle.dll",
-            "sha256": "D7C588D59DFDE210A24FEAABFA7713E543040596B5734C68CC5DD7E7B81FD80B",
-            "size_bytes": 19456
-          },
-          {
-            "path": "LC2DualBladesOverhaulV1.0.0.dll",
-            "sha256": "04E32BF33DFD632EFEF6F3C55804C6AFA52DBFDD07A23C415769AFB76E432D23",
-            "size_bytes": 28160
-          }
-        ]
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 实机通过加载验证（0 报错）。"
       },
       "integrity_policy": {
-        "version_note": "curated community bundle 1.1.0",
-        "author_source": "2026-09-12截图上传者脆毛肚；两个BepInPlugin均1.0.0，面板程序集引用主插件，内嵌F8与功能配置说明。；2026-10-11原包说明、DLL元数据和作者提供截图核对。",
+        "version_note": "curated community bundle 2.0.0",
+        "author_source": "2.0.0 随包更新日志与脆毛肚系列署名",
         "author_channel": "local community package",
-        "sha256": "4831575C70017601231CEAF53FF68957FDD30D4DEB596978DE2CF48279B7E520",
-        "size_bytes": 23040,
+        "sha256": "FE5897BF5FDF58FBF1394A018BE6D3CA1C678317F2E2C145E982866F1D2383A9",
+        "size_bytes": 18944,
         "signature_status": "not_assessed",
         "risk_level": "high",
         "capabilities": [
           "gameplay modification"
         ],
         "redistribution_status": "public_core_user_supplied_required",
-        "source_redistribution_status": "maintainer_selected_for_1.9.0_group_2026-10-11"
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
       }
     },
     {
@@ -1763,41 +2400,51 @@
       "id": "ice-system-enhancement",
       "display": {
         "name": "冰系流派增强",
-        "version": "1.0.4",
+        "version": "1.0.5",
         "author": "脆毛肚",
-        "summary": "调整冰系宝藏、冰附魔与护盾联动，包含叠层和木桩异常修复",
-        "usage_hint": "安装后重启游戏，在 config 中调整参数；与旧冰封魔杖附魔插件二选一。"
+        "summary": "增强冰系法杖与冰灵相关流派表现，自动协调血量钳制客机伤害补发",
+        "usage_hint": "安装后重启游戏自动生效；1.0.5 检测到血量钳制模组时自动停用重复的客机伤害补发，避免叠算。"
       },
       "operation": {
         "kind": "bepinex_plugin",
-        "expected_filename": "LC2冰系流派增强方案V1.0.4.dll",
+        "expected_filename": "LC2冰系流派增强方案V1.0.5.dll",
         "bundled": false,
         "files": [
+          {
+            "path": "LC2冰系流派增强方案V1.0.5.dll",
+            "sha256": "D8D5280D7E43C2F26C7CC7E5266A29A556C0E94D67AC59DCF25007219D7C2C8D",
+            "size_bytes": 59904
+          }
+        ],
+        "provides": [
+          "LC2冰系流派增强方案V1.0.4.dll",
+          "effect:icebound-wand-enchantment",
+          "lc2冰系流派增强方案v1.0.5.dll"
+        ],
+        "hotkeys": [],
+        "superseded_files": [
           {
             "path": "LC2冰系流派增强方案V1.0.4.dll",
             "sha256": "EA35F9181F81D0CE55B11F3A7054CB00FFE673A42E6C205F7357622EB177356C",
             "size_bytes": 59392
           }
         ],
-        "provides": [
-          "LC2冰系流派增强方案V1.0.4.dll",
-          "effect:icebound-wand-enchantment"
-        ],
-        "hotkeys": []
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 实机通过加载验证（0 报错）。"
       },
       "integrity_policy": {
-        "version_note": "curated community bundle 1.0.4",
-        "author_source": "作者提供2026-10-11截图与原包说明；上传者只作为来源线索，明确未知作者不补造署名。",
+        "version_note": "curated community bundle 1.0.5",
+        "author_source": "1.0.5 DLL 与脆毛肚冰系系列署名",
         "author_channel": "local community package",
-        "sha256": "EA35F9181F81D0CE55B11F3A7054CB00FFE673A42E6C205F7357622EB177356C",
-        "size_bytes": 59392,
+        "sha256": "D8D5280D7E43C2F26C7CC7E5266A29A556C0E94D67AC59DCF25007219D7C2C8D",
+        "size_bytes": 59904,
         "signature_status": "not_assessed",
         "risk_level": "high",
         "capabilities": [
           "gameplay modification"
         ],
         "redistribution_status": "public_core_user_supplied_required",
-        "source_redistribution_status": "maintainer_selected_for_1.9.0_group_2026-10-11"
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
       }
     },
     {
@@ -1964,40 +2611,50 @@
       "id": "boss-hpbar-steady",
       "display": {
         "name": "Boss 血条回弹修正",
-        "version": "2.1.1",
+        "version": "2.3.0",
         "author": "脆毛肚",
-        "summary": "调整怪物血量快照与护盾显示，减少旧同步导致的血条回弹",
-        "usage_hint": "安装后重启游戏。这会改变伤害与血量同步处理；先单独试用，与其他网络伤害/血量修改的组合未实战核验。"
+        "summary": "修正联机高频高伤害下 Boss 血条回弹与延迟显示，支持客机生效",
+        "usage_hint": "安装后重启游戏自动生效，无独立面板或快捷键。2.3.0 兼容新版游戏及脆毛肚雷系/冰系增强模组，并修复商店打假人异常。"
       },
       "operation": {
         "kind": "bepinex_plugin",
-        "expected_filename": "LC2血量钳制与延迟撤销V2.1.1.dll",
+        "expected_filename": "LC2血量钳制与延迟撤销V2.3.0.dll",
         "bundled": false,
         "files": [
+          {
+            "path": "LC2血量钳制与延迟撤销V2.3.0.dll",
+            "sha256": "E30230D5A5C93E577E8254554882C03CC8EBFD974A190E90EF2F9DB7FFF77CCE",
+            "size_bytes": 13824
+          }
+        ],
+        "provides": [
+          "lc2血量钳制与延迟撤销v2.1.1.dll",
+          "lc2血量钳制与延迟撤销v2.3.0.dll"
+        ],
+        "hotkeys": [],
+        "superseded_files": [
           {
             "path": "LC2血量钳制与延迟撤销V2.1.1.dll",
             "sha256": "620EBC76B319CD8842D086BEBD33290551783DAD87005B0E2B952DA1B9CD01BF",
             "size_bytes": 11776
           }
         ],
-        "provides": [
-          "lc2血量钳制与延迟撤销v2.1.1.dll"
-        ],
-        "hotkeys": []
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 实机通过加载验证（0 报错）。"
       },
       "integrity_policy": {
-        "version_note": "curated community bundle 2.1.1",
-        "author_source": "作者提供2026-10-11截图与原包说明；上传者只作为来源线索，明确未知作者不补造署名。",
+        "version_note": "curated community bundle 2.3.0",
+        "author_source": "2.3.0 随包更新日志与脆毛肚系列署名",
         "author_channel": "local community package",
-        "sha256": "620EBC76B319CD8842D086BEBD33290551783DAD87005B0E2B952DA1B9CD01BF",
-        "size_bytes": 11776,
+        "sha256": "E30230D5A5C93E577E8254554882C03CC8EBFD974A190E90EF2F9DB7FFF77CCE",
+        "size_bytes": 13824,
         "signature_status": "not_assessed",
         "risk_level": "high",
         "capabilities": [
           "gameplay modification"
         ],
         "redistribution_status": "public_core_user_supplied_required",
-        "source_redistribution_status": "maintainer_selected_for_1.9.0_group_2026-10-11"
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
       }
     },
     {
@@ -2235,7 +2892,9 @@
             "sha256": "5ADDBAFD53EDF1C6F47B131C77FC5611C8E8AD6860724BEF57107827ED9C8AA1",
             "size_bytes": 25600
           }
-        ]
+        ],
+        "compat_status": "outdated_1201",
+        "compat_reason": "12/1 游戏版本移除了 BossRoomConfigData.bossEntityIDList，当前版本暂不可用，待原作者更新。"
       },
       "integrity_policy": {
         "version_note": "curated community bundle 1.5.4",
@@ -3161,10 +3820,10 @@
       "id": "niya-summon",
       "display": {
         "name": "恶魔士兵契约召唤尼娅",
-        "version": "1.0.0",
+        "version": "2.0.0",
         "author": "兔子王お",
-        "summary": "持有恶魔士兵契约时召唤并维护尼娅同伴",
-        "usage_hint": "安装后重启游戏，由房主或单机持有恶魔士兵契约触发；来源说明称客机无需安装。与大召唤师等同类功能建议分开使用，本工具箱尚未实战验证。"
+        "summary": "持有增援发信仪时后台自动召唤并维护尼娅机甲，补全伤害飘字",
+        "usage_hint": "安装后重启游戏自动生效（纯后台维护，无独立面板）；持有增援发信仪后自动召唤尼娅，离线或离身时自动重召。"
       },
       "operation": {
         "kind": "bepinex_plugin",
@@ -3173,28 +3832,37 @@
         "files": [
           {
             "path": "NiyaSummonV2召唤尼娅.dll",
-            "sha256": "8C5F876C1DE1BA7B4D34B95D614397A6BB898FB1A5FF60EDCA31AC5DD05342EF",
-            "size_bytes": 31744
+            "sha256": "5DCDCD40435F3EC0C256F64AB6B2E47E3A5D6228DD503345ABF43218A8EEFEE6",
+            "size_bytes": 25088
           }
         ],
         "provides": [
           "niyasummonv2召唤尼娅.dll"
         ],
-        "hotkeys": []
+        "hotkeys": [],
+        "superseded_files": [
+          {
+            "path": "NiyaSummonV2召唤尼娅.dll",
+            "sha256": "8C5F876C1DE1BA7B4D34B95D614397A6BB898FB1A5FF60EDCA31AC5DD05342EF",
+            "size_bytes": 31744
+          }
+        ],
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 实机通过加载与 NiyaPanel 初始化验证（0 报错）。"
       },
       "integrity_policy": {
-        "version_note": "curated community bundle 1.0.0",
-        "author_source": "3.0说明书署名兔子王、作者提供群文件截图；BepInPlugin local.lc2.niyasummon.v2 1.0.0",
+        "version_note": "curated community bundle 2.0.0",
+        "author_source": "2.0.0 BepInPlugin 元数据与兔子王お系列署名",
         "author_channel": "local community package",
-        "sha256": "8C5F876C1DE1BA7B4D34B95D614397A6BB898FB1A5FF60EDCA31AC5DD05342EF",
-        "size_bytes": 31744,
+        "sha256": "5DCDCD40435F3EC0C256F64AB6B2E47E3A5D6228DD503345ABF43218A8EEFEE6",
+        "size_bytes": 25088,
         "signature_status": "not_assessed",
         "risk_level": "high",
         "capabilities": [
           "gameplay modification"
         ],
         "redistribution_status": "public_core_user_supplied_required",
-        "source_redistribution_status": "maintainer_selected_for_1.7.7_2026-09-08"
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
       }
     },
     {
@@ -3232,7 +3900,9 @@
           "lc2heavyarmormanual.dll",
           "lc2normalarmormanual.dll"
         ],
-        "hotkeys": []
+        "hotkeys": [],
+        "compat_status": "outdated_1201",
+        "compat_reason": "12/1 游戏版本移除了 EntityDataAssetMgr.LoadEntityAssetByID，当前版本暂不可用，待原作者更新。"
       },
       "integrity_policy": {
         "version_note": "curated community bundle 1.1",
@@ -3253,24 +3923,25 @@
       "id": "damage-meter",
       "display": {
         "name": "游戏内伤害统计",
-        "version": "1.6.4",
+        "version": "1.77",
         "author": "水生凛凛",
-        "summary": "在游戏内按玩家显示独立伤害统计，并逐房使用官方数据校准",
-        "usage_hint": "安装后重启游戏生效；支持联机玩家分列，该 MOD 的游戏内界面与盒子战斗统计相互独立。"
+        "summary": "在游戏画面内显示队伍 1P–4P 实时伤害统计，支持鼠标拖动与缩放",
+        "usage_hint": "安装后重启游戏自动生效，支持联机玩家分列显示与鼠标拖动位置；1.77 为接口兼容修复版，可在配置文件调节刷新间隔与透明度。"
       },
       "operation": {
         "kind": "bepinex_plugin",
-        "expected_filename": "失落城堡2伤害统计v1.6.4-逐房强制官方校准修正版.dll",
+        "expected_filename": "失落城堡2伤害统计v1.77-接口兼容修复版.dll",
         "bundled": false,
         "files": [
           {
-            "path": "失落城堡2伤害统计v1.6.4-逐房强制官方校准修正版.dll",
-            "sha256": "915764422A72CE28D268BC19CDF794E781132F3A732EFE4004780EB5A3875A11",
-            "size_bytes": 59392
+            "path": "失落城堡2伤害统计v1.77-接口兼容修复版.dll",
+            "sha256": "FFE69D14CD10E86AA39C23957847869F6295071E4717752F96EAD4CE6E68A348",
+            "size_bytes": 57856
           }
         ],
         "provides": [
-          "失落城堡2伤害统计v1.6.4-逐房强制官方校准修正版.dll"
+          "失落城堡2伤害统计v1.6.4-逐房强制官方校准修正版.dll",
+          "失落城堡2伤害统计v1.77-接口兼容修复版.dll"
         ],
         "hotkeys": [],
         "superseded_files": [
@@ -3278,22 +3949,29 @@
             "path": "失落城堡2伤害统计v1.5.1.dll",
             "sha256": "64677F4DBEA9316911862D68A09B67615C1CA1B8BC7742A0108D0CC7D579A8D6",
             "size_bytes": 59392
+          },
+          {
+            "path": "失落城堡2伤害统计v1.6.4-逐房强制官方校准修正版.dll",
+            "sha256": "915764422A72CE28D268BC19CDF794E781132F3A732EFE4004780EB5A3875A11",
+            "size_bytes": 59392
           }
-        ]
+        ],
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 实机通过加载验证（0 报错）。"
       },
       "integrity_policy": {
-        "version_note": "curated community bundle 1.6.4",
-        "author_source": "DLL 内嵌界面署名；QQ 上传者听（2026-08-29）",
+        "version_note": "curated community bundle 1.77",
+        "author_source": "1.77 DLL 内嵌署名“作者：水生凛凛”",
         "author_channel": "local community package",
-        "sha256": "915764422A72CE28D268BC19CDF794E781132F3A732EFE4004780EB5A3875A11",
-        "size_bytes": 59392,
+        "sha256": "FFE69D14CD10E86AA39C23957847869F6295071E4717752F96EAD4CE6E68A348",
+        "size_bytes": 57856,
         "signature_status": "not_assessed",
         "risk_level": "high",
         "capabilities": [
           "gameplay modification"
         ],
         "redistribution_status": "public_core_user_supplied_required",
-        "source_redistribution_status": "maintainer_authorized_public_bundle_2026-09-02"
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
       }
     },
     {
@@ -3343,10 +4021,10 @@
       "id": "room-prefix",
       "display": {
         "name": "自定义房间前缀",
-        "version": "1.3.0",
+        "version": "1.3.16",
         "author": "社区修改（基于刺心版本）",
-        "summary": "调整联机房间的名称前缀",
-        "usage_hint": "安装后重启游戏，按 Alt+1 打开房间前缀设置。"
+        "summary": "自定义联机房间名前缀，保留违禁词过滤系统",
+        "usage_hint": "安装后重启游戏，按 Alt+1 打开前缀编辑窗口；标题下方提示行可控制总开关。"
       },
       "operation": {
         "kind": "bepinex_plugin",
@@ -3355,8 +4033,8 @@
         "files": [
           {
             "path": "LC2RoomPrefix.dll",
-            "sha256": "77E2FE026F381E0C5E99D065F9BDA80E566CE58E40EE3B34ECD883D9FB2FCF39",
-            "size_bytes": 26112
+            "sha256": "D78C7182039A181423958F4D2220249852EED90D34E2CE3508B3CABC7E573784",
+            "size_bytes": 32768
           }
         ],
         "provides": [
@@ -3369,24 +4047,26 @@
         "superseded_files": [
           {
             "path": "LC2RoomPrefix.dll",
-            "sha256": "D78C7182039A181423958F4D2220249852EED90D34E2CE3508B3CABC7E573784",
-            "size_bytes": 32768
+            "sha256": "77E2FE026F381E0C5E99D065F9BDA80E566CE58E40EE3B34ECD883D9FB2FCF39",
+            "size_bytes": 26112
           }
-        ]
+        ],
+        "compat_status": "verified_1201",
+        "compat_reason": "已在 2026-12-01 (V_1.0.2.3) + be.791 实机通过加载验证（4/4 联机前缀补丁 0 报错）。"
       },
       "integrity_policy": {
-        "version_note": "curated community bundle 1.3.0",
-        "author_source": "来源文件名与随包说明；2026-10-11原包说明、DLL元数据和作者提供截图核对。",
+        "version_note": "curated community bundle 1.3.16",
+        "author_source": "1.3.16 原包说明与基于刺心版本修改署名",
         "author_channel": "local community package",
-        "sha256": "77E2FE026F381E0C5E99D065F9BDA80E566CE58E40EE3B34ECD883D9FB2FCF39",
-        "size_bytes": 26112,
+        "sha256": "D78C7182039A181423958F4D2220249852EED90D34E2CE3508B3CABC7E573784",
+        "size_bytes": 32768,
         "signature_status": "not_assessed",
         "risk_level": "high",
         "capabilities": [
           "gameplay modification"
         ],
         "redistribution_status": "public_core_user_supplied_required",
-        "source_redistribution_status": "maintainer_selected_for_1.9.0_group_2026-10-11"
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
       }
     },
     {
@@ -3678,6 +4358,1118 @@
         ],
         "redistribution_status": "public_core_user_supplied_required",
         "source_redistribution_status": "maintainer_authorized_public_bundle_2026-09-02"
+      }
+    },
+    {
+      "id": "midrun-inscription-switch",
+      "display": {
+        "name": "冒险途中更换或开启多刻印",
+        "version": "1.0.0",
+        "author": "社区未署名",
+        "summary": "在冒险关卡途中随时切换或同时开启多个灵魂刻印",
+        "usage_hint": "安装后进入冒险，按 K+Y 打开控制面板（辅助诊断键 F7）；与“全刻印全共鸣”或“第一刻印常驻”建议择一使用。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "多刻印更换.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "多刻印更换.dll",
+            "sha256": "44FD195010929CB429B359C598FA613849E267730BB4FBBE5FAE6C881C65D6CC",
+            "size_bytes": 29184
+          }
+        ],
+        "provides": [
+          "多刻印更换.dll"
+        ],
+        "hotkeys": [
+          "K+Y",
+          "F7"
+        ],
+        "compat_status": "static_ok"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.0.0",
+        "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "44FD195010929CB429B359C598FA613849E267730BB4FBBE5FAE6C881C65D6CC",
+        "size_bytes": 29184,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "midrun-weapon-pool",
+      "display": {
+        "name": "冒险途中武器掉落干涉",
+        "version": "0.1.2",
+        "author": "社区未署名",
+        "summary": "在关卡途中动态勾选本机想要的武器掉落类型白名单",
+        "usage_hint": "安装后按 F8 打开面板，按数字键 1–9 勾选武器类型，0 全开，R 还原，仅影响自身掉落；注意避免与其他 F8 面板冲突。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2冒险中武器干涉.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2冒险中武器干涉.dll",
+            "sha256": "3134450790C7FF72532B82FD643D82DC4859961A3FEC7E68EA41E1561023060D",
+            "size_bytes": 15360
+          }
+        ],
+        "provides": [
+          "lc2冒险中武器干涉.dll"
+        ],
+        "hotkeys": [
+          "F8"
+        ],
+        "compat_status": "static_ok",
+        "panel_hotkey": "F8"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 0.1.2",
+        "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "3134450790C7FF72532B82FD643D82DC4859961A3FEC7E68EA41E1561023060D",
+        "size_bytes": 15360,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "hp-multiplier",
+      "display": {
+        "name": "怪物血量分关倍率",
+        "version": "1.0.0",
+        "author": "社区未署名",
+        "summary": "按第 1–6 大关分别调节小怪与首领血量倍率（关闭自动还原，可选血量显示）",
+        "usage_hint": "安装后按 Alt+4 打开调节面板（与同快捷键模组并存时请注意冲突）；若已启用工具箱内置血条，可在面板关闭重复血量显示。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2HpMultiplier_v1.0.0.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2HpMultiplier_v1.0.0.dll",
+            "sha256": "1FFAF3283E3ECE59E0C8F0372073C68790CA9D78C3EBA0C660CCC5E399FDF606",
+            "size_bytes": 16896
+          }
+        ],
+        "provides": [
+          "lc2hpmultiplier_v1.0.0.dll"
+        ],
+        "hotkeys": [
+          "Alt+4"
+        ],
+        "compat_status": "static_ok",
+        "panel_hotkey": "Alt+4"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.0.0",
+        "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "1FFAF3283E3ECE59E0C8F0372073C68790CA9D78C3EBA0C660CCC5E399FDF606",
+        "size_bytes": 16896,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "chest-multiplier",
+      "display": {
+        "name": "普通与首领宝箱独立加倍",
+        "version": "1.0.0",
+        "author": "社区未署名",
+        "summary": "分别独立设置普通宝箱（含诅咒箱/祭坛）与首领宝箱的多倍开箱掉落次数",
+        "usage_hint": "安装后按 Alt+5 打开面板，分别启用并调整普通宝箱与首领宝箱倍数；联机以房主为准。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2宝箱加倍_v1.0.0.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2宝箱加倍_v1.0.0.dll",
+            "sha256": "BC2776BDBD0306F24D67C6F54EF21E1008F31BC23CDE05FCFD2C7726012CCCFD",
+            "size_bytes": 15872
+          }
+        ],
+        "provides": [
+          "lc2宝箱加倍_v1.0.0.dll"
+        ],
+        "hotkeys": [
+          "Alt+5"
+        ],
+        "compat_status": "static_ok",
+        "panel_hotkey": "Alt+5"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.0.0",
+        "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "BC2776BDBD0306F24D67C6F54EF21E1008F31BC23CDE05FCFD2C7726012CCCFD",
+        "size_bytes": 15872,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "start-backpack-drop",
+      "display": {
+        "name": "开局或每关首房掉落背包",
+        "version": "1.0.0",
+        "author": "社区未署名",
+        "summary": "进入第一关或每关入口房时自动掉落背包扩充口袋，支持数量与队友私有设置",
+        "usage_hint": "安装后按 Alt+4 打开面板调节数量、是否仅首关与队友私有掉落；联机世界掉落需由房主启用，注意 Alt+4 快捷键冲突。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2开局掉落背包_v1.0.0.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2开局掉落背包_v1.0.0.dll",
+            "sha256": "D4041FB3F23984517EB3DA4E9CE2791EC2A70ED2B2BBFD877D14F7C29F419626",
+            "size_bytes": 15872
+          }
+        ],
+        "provides": [
+          "lc2开局掉落背包_v1.0.0.dll"
+        ],
+        "hotkeys": [
+          "Alt+4"
+        ],
+        "compat_status": "static_ok",
+        "panel_hotkey": "Alt+4"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.0.0",
+        "author_source": "来源 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "D4041FB3F23984517EB3DA4E9CE2791EC2A70ED2B2BBFD877D14F7C29F419626",
+        "size_bytes": 15872,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "stage-shop-optimizer",
+      "display": {
+        "name": "关卡商店优化（5 村传说与双高级宝藏）",
+        "version": "1.4.1",
+        "author": "社区未署名",
+        "summary": "让 Boss 前宝藏房前两个必出 90 魂晶高级宝藏、5 村商店武器防具必出传说（可独立开关）",
+        "usage_hint": "安装后按 Alt+4 打开独立开关面板；修复重复出紫问题，注意与其他 Alt+4 模组快捷键冲突。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2关卡商店优化_v1.4.1.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2关卡商店优化_v1.4.1.dll",
+            "sha256": "E1265FB63DFB6F2B73B5713CCAB2BBC3DD18999B321A3E035408CD17BF64A043",
+            "size_bytes": 27136
+          }
+        ],
+        "provides": [
+          "lc2关卡商店优化_v1.4.1.dll"
+        ],
+        "hotkeys": [
+          "Alt+4"
+        ],
+        "compat_status": "static_ok",
+        "panel_hotkey": "Alt+4"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.4.1",
+        "author_source": "来源 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "E1265FB63DFB6F2B73B5713CCAB2BBC3DD18999B321A3E035408CD17BF64A043",
+        "size_bytes": 27136,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "medic-dragon-rescue",
+      "display": {
+        "name": "医龙救援平衡（测试）",
+        "version": "1.5.0",
+        "author": "社区未署名",
+        "summary": "无医龙也可举起救援（读条拉长 1.5–2 倍），真医龙救人额外掉落 8 魂晶碎粒",
+        "usage_hint": "安装后按 Alt+4 打开配置面板（来源标记为测试/有 BUG 请反馈）；注意与其他 Alt+4 模组快捷键冲突。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2医龙救援_v1.5.0.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2医龙救援_v1.5.0.dll",
+            "sha256": "46934CF21CD84CE5725D730D1A2AB6117F39F5EC840C5D46FD8D45028F27026B",
+            "size_bytes": 20992
+          }
+        ],
+        "provides": [
+          "lc2医龙救援_v1.5.0.dll"
+        ],
+        "hotkeys": [
+          "Alt+4"
+        ],
+        "compat_status": "static_ok",
+        "panel_hotkey": "Alt+4"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.5.0",
+        "author_source": "来源 DLL 与说明未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "46934CF21CD84CE5725D730D1A2AB6117F39F5EC840C5D46FD8D45028F27026B",
+        "size_bytes": 20992,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "wolf-axe-smooth",
+      "display": {
+        "name": "狼刃斧动作优化",
+        "version": "1.1.0",
+        "author": "社区未署名",
+        "summary": "延长狼人形态下释放技能时的无敌时长，可按秒自定义",
+        "usage_hint": "安装后按 Alt+4 打开面板调节无敌时长；注意与其他 Alt+4 模组快捷键冲突。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2狼刃斧动作优化_v1.1.0.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2狼刃斧动作优化_v1.1.0.dll",
+            "sha256": "4FD24C47EBF4431D3C1A2BE6CB1D0DB301CB5E91CBCA6877ECB494C29CA07ABA",
+            "size_bytes": 10240
+          }
+        ],
+        "provides": [
+          "lc2狼刃斧动作优化_v1.1.0.dll"
+        ],
+        "hotkeys": [
+          "Alt+4"
+        ],
+        "compat_status": "static_ok",
+        "panel_hotkey": "Alt+4"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.1.0",
+        "author_source": "来源 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "4FD24C47EBF4431D3C1A2BE6CB1D0DB301CB5E91CBCA6877ECB494C29CA07ABA",
+        "size_bytes": 10240,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "torrent-katana-smooth",
+      "display": {
+        "name": "激流拾贰式动作优化",
+        "version": "1.9.1",
+        "author": "社区未署名",
+        "summary": "修复激流拾贰式收刀衔接并支持普攻期间强制释放爆铳闪，兼容 1P–4P",
+        "usage_hint": "安装后按 Alt+4 打开连招参数面板；仅对激流拾贰式生效，注意与其他 Alt+4 模组快捷键冲突。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2激流拾贰式动作优化_v1.9.1.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2激流拾贰式动作优化_v1.9.1.dll",
+            "sha256": "86D56E48885BFC4DE7698B8F554C7CE2BCE6AE45F7FF24FE7FB8527864975296",
+            "size_bytes": 17920
+          }
+        ],
+        "provides": [
+          "lc2激流拾贰式动作优化_v1.9.1.dll"
+        ],
+        "hotkeys": [
+          "Alt+4"
+        ],
+        "compat_status": "static_ok",
+        "panel_hotkey": "Alt+4"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.9.1",
+        "author_source": "来源 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "86D56E48885BFC4DE7698B8F554C7CE2BCE6AE45F7FF24FE7FB8527864975296",
+        "size_bytes": 17920,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "evil-spirit-fusion",
+      "display": {
+        "name": "孽者之石融合进化",
+        "version": "2.3.0",
+        "author": "社区未署名",
+        "summary": "支持孽者之石消耗元素素材融合进化并持久化存档形态，修复 4 村首领闪退",
+        "usage_hint": "安装后重启游戏自动生效，无独立快捷键面板；融合后效果实时继承。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2孽者之石融合.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2孽者之石融合.dll",
+            "sha256": "8DD45B2AA2A3A49EC1FD70A6BC1BC4B6F6155DEE5B252FB243326393E18C574A",
+            "size_bytes": 43520
+          }
+        ],
+        "provides": [
+          "lc2孽者之石融合.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "static_ok"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 2.3.0",
+        "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "8DD45B2AA2A3A49EC1FD70A6BC1BC4B6F6155DEE5B252FB243326393E18C574A",
+        "size_bytes": 43520,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "ice-fire-dance-toggle",
+      "display": {
+        "name": "冰与火之舞闪避切形态",
+        "version": "0.1.0",
+        "author": "社区未署名",
+        "summary": "使用双刀“冰与火之舞”时按闪避键即时翻转火/冰技能形态",
+        "usage_hint": "安装后重启游戏自动生效，无独立面板；默认火形态，闪避键翻转形态且闪避动作照常。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2冰与火之舞_形态切换.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2冰与火之舞_形态切换.dll",
+            "sha256": "353C5AAE53D042F84FE27547CEBAB9070599E21D852EA93035C5FCAE7624A0B2",
+            "size_bytes": 8704
+          }
+        ],
+        "provides": [
+          "lc2冰与火之舞_形态切换.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "static_ok"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 0.1.0",
+        "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "353C5AAE53D042F84FE27547CEBAB9070599E21D852EA93035C5FCAE7624A0B2",
+        "size_bytes": 8704,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "furnace-lance-special",
+      "display": {
+        "name": "涡炉枪全攻击触发重击特效",
+        "version": "1.1.0",
+        "author": "社区未署名",
+        "summary": "让涡炉枪每一击均附加重击标记，触发所有特殊攻击联动宝藏效果",
+        "usage_hint": "安装后重启游戏自动生效，可在 BepInEx 配置中关闭总开关。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2涡炉枪特殊攻击扩展.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2涡炉枪特殊攻击扩展.dll",
+            "sha256": "4FCB65AB082BF4AAD679F3A1D053C97CC045CB579BA1FA64F0B6D5CEADCE6527",
+            "size_bytes": 10752
+          }
+        ],
+        "provides": [
+          "lc2涡炉枪特殊攻击扩展.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "static_ok"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.1.0",
+        "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "4FCB65AB082BF4AAD679F3A1D053C97CC045CB579BA1FA64F0B6D5CEADCE6527",
+        "size_bytes": 10752,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "furnace-lance-overhaul",
+      "display": {
+        "name": "涡炉枪职业增强",
+        "version": "1.0.0",
+        "author": "社区未署名",
+        "summary": "可调涡炉过载蒸汽启动下限，过载期间开炮视为武器技能攻击",
+        "usage_hint": "安装后重启游戏自动生效，可在配置文件调整高压阈值；检测到血量钳制模组时自动避免重复补发。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2涡炉枪职业增强V1.0.0.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2涡炉枪职业增强V1.0.0.dll",
+            "sha256": "9769C8238FD76D57D8A698B3424AFDE1F91FB90A49845725B999058B6439A616",
+            "size_bytes": 15872
+          }
+        ],
+        "provides": [
+          "lc2涡炉枪职业增强v1.0.0.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "static_ok"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.0.0",
+        "author_source": "鱼塘整合包内 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "9769C8238FD76D57D8A698B3424AFDE1F91FB90A49845725B999058B6439A616",
+        "size_bytes": 15872,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "element-crown-linkage",
+      "display": {
+        "name": "元素皇冠与眼镜联动",
+        "version": "1.9.2",
+        "author": "社区未署名",
+        "summary": "强化元素皇冠与眼镜符文属性转化联动效果",
+        "usage_hint": "安装后重启游戏自动生效，无独立快捷键面板。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2元素皇冠联动.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2元素皇冠联动.dll",
+            "sha256": "E299689D6CE317FCE4D8051EEEEA038CB67A08C64C8A8218E63D0EEE2CD7F9E3",
+            "size_bytes": 25088
+          }
+        ],
+        "provides": [
+          "lc2元素皇冠联动.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "static_ok"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.9.2",
+        "author_source": "鱼塘整合包内 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "E299689D6CE317FCE4D8051EEEEA038CB67A08C64C8A8218E63D0EEE2CD7F9E3",
+        "size_bytes": 25088,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "treasure-enhance-mix",
+      "display": {
+        "name": "宝藏增强大杂烩",
+        "version": "0.4.0",
+        "author": "社区未署名",
+        "summary": "同步增强多项被动宝藏（含绿蓝符文冰伤、幽能刃闪与移动回血回蓝等）",
+        "usage_hint": "安装后重启游戏自动生效，并在游戏内宝藏说明中追加新效果。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "宝藏增强大杂烩.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "宝藏增强大杂烩.dll",
+            "sha256": "F8E51DB1B4713B2DD6D2F2C099A9A58D5B24FACAD746174F25C9566B82C31954",
+            "size_bytes": 19456
+          }
+        ],
+        "provides": [
+          "宝藏增强大杂烩.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "static_ok"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 0.4.0",
+        "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "F8E51DB1B4713B2DD6D2F2C099A9A58D5B24FACAD746174F25C9566B82C31954",
+        "size_bytes": 19456,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "wood-katana-armory",
+      "display": {
+        "name": "木刀太刀武装（多招式融合）",
+        "version": "0.8.37",
+        "author": "社区未署名",
+        "summary": "为木刀融合幽斩、激流拾贰式、镰鼬切、邪灵村正等十余种太刀衍生招式",
+        "usage_hint": "安装后装备木刀即可按组合键触发各类太刀派生（闪避=幽斩，居合=激流拾贰式，空格+普攻=镰鼬切，技能=邪灵村正等）。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2木刀武装.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2木刀武装.dll",
+            "sha256": "679057D892E2AF4B6120C6A627BEE192A29F6D03C03E5FC3A0743BBEE799BAB9",
+            "size_bytes": 135168
+          }
+        ],
+        "provides": [
+          "lc2木刀武装.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "static_ok"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 0.8.37",
+        "author_source": "来源包与说明未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "679057D892E2AF4B6120C6A627BEE192A29F6D03C03E5FC3A0743BBEE799BAB9",
+        "size_bytes": 135168,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "max-hp-lock-50",
+      "display": {
+        "name": "生命上限锁定 50%（容错调整）",
+        "version": "2.3.0",
+        "author": "社区未署名",
+        "summary": "将虚灵梦魇与吸魂之楔的最高生命锁定由 65% 调整为 50%，同步放宽低血量宝藏触发线",
+        "usage_hint": "安装后重启游戏自动生效（诊断快捷键 F11 / F12），提升压血构筑容错率。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2FeverTweak.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2FeverTweak.dll",
+            "sha256": "DC30FE48C5E114FD4E0B74A2A20A45CE844874E0E54C0C8077DF7AA496C2EF62",
+            "size_bytes": 42496
+          }
+        ],
+        "provides": [
+          "lc2fevertweak.dll"
+        ],
+        "hotkeys": [
+          "F11",
+          "F12"
+        ],
+        "compat_status": "static_ok"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 2.3.0",
+        "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "DC30FE48C5E114FD4E0B74A2A20A45CE844874E0E54C0C8077DF7AA496C2EF62",
+        "size_bytes": 42496,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "random-equipment",
+      "display": {
+        "name": "装备与宝藏随机化",
+        "version": "2.0.0",
+        "author": "社区未署名",
+        "summary": "支持携带宝藏、奖励选择与铁匠锻造装备随机化，提供趣味随机挑战",
+        "usage_hint": "安装后重启游戏生效，按 F2 可触发相关随机交互。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2RandomEquipment.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2RandomEquipment.dll",
+            "sha256": "5B9B030B1D419035554117298924F191457E7FC4555BC99890FC73183014EF48",
+            "size_bytes": 69120
+          }
+        ],
+        "provides": [
+          "lc2randomequipment.dll"
+        ],
+        "hotkeys": [
+          "F2"
+        ],
+        "compat_status": "static_ok"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 2.0.0",
+        "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "5B9B030B1D419035554117298924F191457E7FC4555BC99890FC73183014EF48",
+        "size_bytes": 69120,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "camp-cannon-anywhere",
+      "display": {
+        "name": "随地召唤营地大炮",
+        "version": "1.1.0",
+        "author": "社区未署名",
+        "summary": "在可控制场景随时按 Q+R 召唤营地大炮发射自己（娱乐模组）",
+        "usage_hint": "安装后在游戏中同时按住 Q+R 触发营地大炮发射。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2营地大炮_Q加R.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2营地大炮_Q加R.dll",
+            "sha256": "FD5B9DC054F6DD81F6E7E0F746CEB7C4F0606FE1877DB590239BBD2BB87DDDBF",
+            "size_bytes": 17408
+          }
+        ],
+        "provides": [
+          "lc2营地大炮_q加r.dll"
+        ],
+        "hotkeys": [
+          "Q+R"
+        ],
+        "compat_status": "static_ok"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.1.0",
+        "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "FD5B9DC054F6DD81F6E7E0F746CEB7C4F0606FE1877DB590239BBD2BB87DDDBF",
+        "size_bytes": 17408,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "smile-forever",
+      "display": {
+        "name": "战斗持续微笑表情",
+        "version": "1.0.0",
+        "author": "社区未署名",
+        "summary": "让角色在战斗与移动中始终保持微笑表情包",
+        "usage_hint": "安装后在游戏中按 F2 开启或关闭持续微笑。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LC2SmileForever.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LC2SmileForever.dll",
+            "sha256": "7EF516E6CC35C76B9BB888F1F07A0B0324AE55923AF620E606ECC558B1F4AB26",
+            "size_bytes": 6656
+          }
+        ],
+        "provides": [
+          "lc2smileforever.dll"
+        ],
+        "hotkeys": [
+          "F2"
+        ],
+        "compat_status": "static_ok"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.0.0",
+        "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "7EF516E6CC35C76B9BB888F1F07A0B0324AE55923AF620E606ECC558B1F4AB26",
+        "size_bytes": 6656,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "werewolf-music",
+      "display": {
+        "name": "变身狼人播放狼吼音乐",
+        "version": "1.0.8",
+        "author": "懒虫桑",
+        "summary": "满月诅咒变身狼人时自动播放专属狼吼配乐，可在游戏内一键静音",
+        "usage_hint": "安装后重启游戏自动生效，游戏内提供开关按钮可随时开启/关闭狼人音乐并自动保存设置。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LostCastle2.WolfMusic.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LostCastle2.WolfMusic.dll",
+            "sha256": "6FA266342E69D80FBCE5741626B6B0D8FD00AB33C60BB32AE6657C3EC96E5053",
+            "size_bytes": 2132480
+          }
+        ],
+        "provides": [
+          "lostcastle2.wolfmusic.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "static_ok"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.0.8",
+        "author_source": "海克斯锻体工具箱 OtherMods.json SHA-256 精确匹配（作者：懒虫桑）",
+        "author_channel": "local community package",
+        "sha256": "6FA266342E69D80FBCE5741626B6B0D8FD00AB33C60BB32AE6657C3EC96E5053",
+        "size_bytes": 2132480,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "flashing-color-name",
+      "display": {
+        "name": "动态闪烁彩色昵称",
+        "version": "2.3.2",
+        "author": "社区未署名",
+        "summary": "为角色昵称添加火龙、彩虹、冰霜、糖果等动态流光渐变效果",
+        "usage_hint": "安装后按 F8 打开侧边设置面板（建议将刷新速度调低以兼顾帧率）；注意避免与按键显示器或其他 F8 面板冲突。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "flashing name.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "flashing name.dll",
+            "sha256": "B1F9513089950AB4A09DEB08490FDC3A4A9DAE99715C6B9361182CE0C2A3B7AC",
+            "size_bytes": 39424
+          }
+        ],
+        "provides": [
+          "flashing name.dll"
+        ],
+        "hotkeys": [
+          "F8"
+        ],
+        "compat_status": "static_ok",
+        "panel_hotkey": "F8"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 2.3.2",
+        "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "B1F9513089950AB4A09DEB08490FDC3A4A9DAE99715C6B9361182CE0C2A3B7AC",
+        "size_bytes": 39424,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "cursed-coin-weight-ban",
+      "display": {
+        "name": "开局诅咒硬币与禁用权重",
+        "version": "3.4.0",
+        "author": "社区未署名",
+        "summary": "新开冒险自动发放被诅咒的硬币，支持按 F4 禁用掉落权重并读取未知药水",
+        "usage_hint": "安装后重启游戏生效，按 F4（或 INS）打开禁用权重控制；与“诅咒硬币”和“物品禁用[Freenix]”建议择一安装。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "开局诅咒硬币+F4禁用权重＋读取未知药水.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "开局诅咒硬币+F4禁用权重＋读取未知药水.dll",
+            "sha256": "C2CB0F26CF6E29C4279D0A7098DE5AD70EE14F5F1E8661A27AA91C16725828E5",
+            "size_bytes": 41472
+          }
+        ],
+        "provides": [
+          "开局诅咒硬币+f4禁用权重＋读取未知药水.dll"
+        ],
+        "hotkeys": [
+          "F4",
+          "INS"
+        ],
+        "compat_status": "static_ok",
+        "panel_hotkey": "F4"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 3.4.0",
+        "author_source": "来源包与 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "C2CB0F26CF6E29C4279D0A7098DE5AD70EE14F5F1E8661A27AA91C16725828E5",
+        "size_bytes": 41472,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "little-dinosaur-stage",
+      "display": {
+        "name": "小恐龙可带进关卡（测试版）",
+        "version": "1.0.0",
+        "author": "懒虫桑",
+        "summary": "将营地小恐龙带入战斗关卡同行，支持自定义聊天气泡语音",
+        "usage_hint": "安装后按 F3 打开语音自定义面板（进入战斗关卡后由房主生成，测试版）；与增强计划 F3 冲突时增强计划可改用 Shift+Q。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LostCastle2.LittleDinosaur.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LostCastle2.LittleDinosaur.dll",
+            "sha256": "32566494FF6701C5F29A4D59B1DF3A5BDCA1502DC44D51FD3EBBD2B6D40F9C20",
+            "size_bytes": 32768
+          }
+        ],
+        "provides": [
+          "lostcastle2.littledinosaur.dll"
+        ],
+        "hotkeys": [
+          "F3"
+        ],
+        "compat_status": "static_ok",
+        "panel_hotkey": "F3"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.0.0",
+        "author_source": "DLL 内嵌界面署名“作者：懒虫桑”",
+        "author_channel": "local community package",
+        "sha256": "32566494FF6701C5F29A4D59B1DF3A5BDCA1502DC44D51FD3EBBD2B6D40F9C20",
+        "size_bytes": 32768,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "chaos-blade-stationary",
+      "display": {
+        "name": "诡谲剑盾站定戳戳加强",
+        "version": "1.0.8",
+        "author": "脆毛肚",
+        "summary": "持有诡谲之刃提升 30% 攻速，开启武器技能进入站定普攻状态",
+        "usage_hint": "安装后重启游戏自动生效，无快捷键面板；首次点武器技能进入站定普攻状态，再点一次退出。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "诡谲剑盾加强-站定戳戳戳-脆毛肚.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "诡谲剑盾加强-站定戳戳戳-脆毛肚.dll",
+            "sha256": "151A945EE9CF536E5E4A62F3737D2967D63479F6D145B8804F412B6B5356FDAF",
+            "size_bytes": 26112
+          }
+        ],
+        "provides": [
+          "诡谲剑盾加强-站定戳戳戳-脆毛肚.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "static_ok"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 1.0.8",
+        "author_source": "来源文件名署名“脆毛肚”与 BepInPlugin 1.0.8",
+        "author_channel": "local community package",
+        "sha256": "151A945EE9CF536E5E4A62F3737D2967D63479F6D145B8804F412B6B5356FDAF",
+        "size_bytes": 26112,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
+      }
+    },
+    {
+      "id": "soul-inscription-limit",
+      "display": {
+        "name": "灵魂刻印携带上限扩展",
+        "version": "0.2.0",
+        "author": "社区未署名",
+        "summary": "放宽同时激活灵魂刻印的数量限制，支持自由搭配多刻印",
+        "usage_hint": "安装后重启游戏自动生效，无快捷键面板；与“全刻印全共鸣”建议择一安装。"
+      },
+      "operation": {
+        "kind": "bepinex_plugin",
+        "expected_filename": "LostCastle2.SoulInscriptionLimit.dll",
+        "bundled": false,
+        "files": [
+          {
+            "path": "LostCastle2.SoulInscriptionLimit.dll",
+            "sha256": "191CB698407DBB477B754D99E7475D9D05154930D3DF7C7C2F43B8FC264AA5AF",
+            "size_bytes": 17920
+          }
+        ],
+        "provides": [
+          "lostcastle2.soulinscriptionlimit.dll"
+        ],
+        "hotkeys": [],
+        "compat_status": "static_ok"
+      },
+      "integrity_policy": {
+        "version_note": "curated community bundle 0.2.0",
+        "author_source": "鱼塘整合包内 DLL 未提供明确作者署名，统一标注为社区未署名",
+        "author_channel": "local community package",
+        "sha256": "191CB698407DBB477B754D99E7475D9D05154930D3DF7C7C2F43B8FC264AA5AF",
+        "size_bytes": 17920,
+        "signature_status": "not_assessed",
+        "risk_level": "high",
+        "capabilities": [
+          "gameplay modification"
+        ],
+        "redistribution_status": "public_core_user_supplied_required",
+        "source_redistribution_status": "maintainer_selected_for_2.0.0_group_2026-12-01"
       }
     }
   ]

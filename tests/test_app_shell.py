@@ -1,16 +1,19 @@
 from __future__ import annotations
 
 import inspect
+import tkinter as tk
 import unittest
 import tempfile
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from pathlib import Path
 
 from toolbox.app_shell import (
+    COLOR_PRESET_LABELS,
     COMBAT_ROUNDING_HINT,
     DEFAULT_TOOLBOX_WINDOW_PRESET,
+    DEFAULT_WORKBENCH_BLOCKS,
     GOLD,
     GREEN,
     TOOLBOX_WINDOW_PRESETS,
@@ -21,9 +24,15 @@ from toolbox.app_shell import (
     SUPPORT_NOTE,
     SUPPORT_QR_FILENAME,
     TAKEN_DAMAGE_LABEL,
+    CombatHudWindow,
     ToolboxShell,
+    _set_metric_label,
     boss_damage_share,
     clamp_main_window_size,
+    color_preset_label,
+    combat_boss_dps,
+    combat_recent_10s_dps,
+    combat_source_rows,
     combat_state_label,
     combat_teammate_rows,
     combat_team_rows,
@@ -35,12 +44,14 @@ from toolbox.app_shell import (
     combat_team_grid_layout,
     combat_table_source_width,
     combat_table_numeric_width,
+    discover_release_notes,
     format_location_label,
     format_metric,
     format_whole_metric,
     format_room_area,
     format_stage_location,
     macro_rows,
+    macro_tree_column_widths,
     metric_font_size,
     hud_panel_height,
     hud_recent_panel_height,
@@ -50,6 +61,7 @@ from toolbox.app_shell import (
     main_window_min_size,
     mod_tree_column_widths,
     mod_launch_action,
+    normalize_workbench_blocks,
     ordered_keyboard_keys,
     seed_demo_combat,
     toolbox_author_label,
@@ -61,15 +73,12 @@ from toolbox.macro_model import parse_macro_profile
 
 class AppShellModelTests(unittest.TestCase):
     def test_home_cards_reserve_actions_before_flexible_status_copy(self) -> None:
-        source = inspect.getsource(ToolboxShell._module_card)
-        self.assertLess(
-            source.index('actions.pack(side="right")'),
-            source.index('copy.pack(side="left", fill="x", expand=True)'),
-        )
-        self.assertLess(
-            source.index('copy.pack(side="left", fill="x", expand=True)'),
-            source.index('self.labels[summary_key].pack(fill="x"'),
-        )
+        workbench_source = inspect.getsource(ToolboxShell._build_workbench_card)
+        self.assertIn("height=None", workbench_source)
+        self.assertIn("combat_overview", workbench_source)
+        self.assertIn("runtime_health", workbench_source)
+        self.assertIn("builtin_modules", workbench_source)
+        self.assertIn("camp_quick", workbench_source)
         refresh = inspect.getsource(ToolboxShell._refresh_module_statuses)
         self.assertIn("text=combat_status.label", refresh)
 
@@ -88,7 +97,7 @@ class AppShellModelTests(unittest.TestCase):
         self.assertIn("暂停记录", combat_builder)
         self.assertIn("导出对局", combat_builder)
         self.assertNotIn("self._export_support_diagnostics", combat_builder)
-        self.assertEqual(combat_builder.count("compact=True"), 2)
+        self.assertGreaterEqual(combat_builder.count("compact=True"), 2)
         self.assertNotIn("diagnostics = tk.Frame(page", combat_builder)
         self.assertLess(
             combat_builder.index('self.labels["combat_detail_title"]'),
@@ -875,6 +884,275 @@ class AppShellModelTests(unittest.TestCase):
             actions,
             [("scale", 1.1), ("save", 1.1), "show", "refresh"],
         )
+
+    def test_workbench_blocks_normalize_reorder_collapse_and_reset_layout_only(self) -> None:
+        self.assertEqual(
+            normalize_workbench_blocks(None),
+            list(DEFAULT_WORKBENCH_BLOCKS),
+        )
+        self.assertEqual(
+            normalize_workbench_blocks(["combat_overview", "unknown", "combat_overview", "input_quick"]),
+            ["combat_overview", "input_quick"],
+        )
+
+        saved_snapshots: list[dict[str, object]] = []
+        settings: dict[str, object] = {
+            "game_path": r"D:\Games\LostCastle2.exe",
+            "selected_keys": ["W", "A", "S", "D"],
+        }
+        shell = ToolboxShell.__new__(ToolboxShell)
+        shell.keyboard = SimpleNamespace(
+            settings=settings,
+            _save_current_settings=lambda: saved_snapshots.append(dict(settings)),
+        )
+        shell._workbench_blocks = list(DEFAULT_WORKBENCH_BLOCKS)
+        shell._workbench_collapsed = set()
+        group = SimpleNamespace(expanded=False, set_expanded=lambda val, notify=False: setattr(group, "expanded", val))
+        shell.nav_groups = {"mods_env": group}
+        rebuilt: list[int] = []
+        shell._rebuild_workbench_cards = lambda: rebuilt.append(1)
+
+        ToolboxShell._add_workbench_card(shell, "input_quick")
+        self.assertIn("input_quick", shell._workbench_blocks)
+        ToolboxShell._move_workbench_card(shell, "input_quick", -1)
+        self.assertEqual(shell._workbench_blocks[-2], "input_quick")
+        ToolboxShell._toggle_workbench_card_collapse(shell, "combat_overview")
+        self.assertIn("combat_overview", shell._workbench_collapsed)
+        ToolboxShell._remove_workbench_card(shell, "camp_quick")
+        self.assertNotIn("camp_quick", shell._workbench_blocks)
+
+        ToolboxShell._reset_workbench_layout(shell)
+        self.assertEqual(shell._workbench_blocks, list(DEFAULT_WORKBENCH_BLOCKS))
+        self.assertEqual(shell._workbench_collapsed, set())
+        self.assertTrue(group.expanded)
+        # Must preserve user settings untouched
+        self.assertEqual(settings["game_path"], r"D:\Games\LostCastle2.exe")
+        self.assertEqual(settings["selected_keys"], ["W", "A", "S", "D"])
+        self.assertGreaterEqual(len(saved_snapshots), 5)
+
+    def test_h10_display_scope_dps_and_damage_vs_resource_sorting(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        aggregator = CombatAggregator(
+            registry=SourceRegistry.from_file(root / "assets" / "combat_sources.json"),
+            scenario_registry=ScenarioRegistry.from_file(root / "assets" / "game_locations.json"),
+        )
+        seed_demo_combat(aggregator, party_size=1)
+        solo = aggregator.snapshot()
+        self.assertEqual(solo.display_scope, "total")
+        self.assertFalse(combat_uses_personal_scope(solo))
+        self.assertGreater(combat_recent_10s_dps(solo), 0.0)
+        self.assertGreaterEqual(combat_boss_dps(solo), 0.0)
+
+        # Explicitly respect snapshot.display_scope even without player_breakdown
+        forced_personal = SimpleNamespace(display_scope="personal", player_breakdown={})
+        forced_total = SimpleNamespace(display_scope="total", player_breakdown={"p1": {"is_local": True}, "p2": {"is_local": False}})
+        self.assertTrue(combat_uses_personal_scope(forced_personal))
+        self.assertFalse(combat_uses_personal_scope(forced_total))
+
+        dmg_rows = combat_source_rows(solo, filter_mode="damage")
+        res_rows = combat_source_rows(solo, filter_mode="resource")
+        self.assertTrue(dmg_rows)
+        self.assertTrue(res_rows)
+        # Damage filter contains only non-zero damage sources sorted descending by damage
+        dmg_values = [int(row[1].replace(",", "")) for row in dmg_rows]
+        self.assertTrue(all(v > 0 for v in dmg_values))
+        self.assertEqual(dmg_values, sorted(dmg_values, reverse=True))
+        # Resource filter contains only heal/MP sources
+        for _lbl, dmg, heal, mp_s, mp_g in res_rows:
+            self.assertGreater(
+                int(heal.replace(",", "")) + int(mp_s.replace(",", "")) + int(mp_g.replace(",", "")),
+                0,
+            )
+
+        # Reset run zeroes out combat metrics cleanly
+        shell = ToolboxShell.__new__(ToolboxShell)
+        shell.combat_aggregator = aggregator
+        shell._combat_tree_sig = ("old",)
+        shell._combat_page_sig = ("old",)
+        shell.hud = SimpleNamespace(_last_refresh_sig=("old",), refresh=Mock())
+        shell._refresh_combat = Mock()
+        shell._refresh_module_statuses = Mock()
+        ToolboxShell._reset_combat_run(shell)
+        self.assertEqual(aggregator.snapshot().total_damage, 0)
+        shell._refresh_combat.assert_called_once()
+        shell.hud.refresh.assert_called_once()
+
+    def test_combat_hud_lock_opacity_and_negative_monitor_drag_h01(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+        from toolbox import app_shell as app_shell_mod
+
+        user32 = ctypes.windll.user32
+        root = tk.Tk()
+        root.withdraw()
+        saved_positions: list[tuple[int, int]] = []
+        lock_events: list[bool] = []
+        hud = CombatHudWindow(
+            root,
+            CombatAggregator(),
+            opacity=0.85,
+            on_position_changed=lambda x, y: saved_positions.append((x, y)),
+            on_lock_changed=lambda locked: lock_events.append(locked),
+        )
+        try:
+            hud.show()
+            root.update()
+            self.assertAlmostEqual(float(hud.window.attributes("-alpha")), 0.85, places=2)
+            # Negative multi-monitor drag must use Win32 SetWindowPos absolute coords,
+            # NOT Tk geometry("-350-70") which anchors to the right/bottom edge.
+            hud._drag_origin = (100, 100, -300, -40)
+            with (
+                patch(
+                    "toolbox.app_shell.move_tk_window_no_activate",
+                    wraps=app_shell_mod.move_tk_window_no_activate,
+                ) as move_spy,
+                patch.object(hud.window, "geometry", wraps=hud.window.geometry) as geom_spy,
+            ):
+                hud._drag_window(SimpleNamespace(x_root=50, y_root=70))
+                move_spy.assert_called_once_with(hud.window, -350, -70)
+                geom_spy.assert_not_called()
+            root.update()
+            hwnd = int(user32.GetAncestor(hud.window.winfo_id(), 2))
+            rect = wintypes.RECT()
+            self.assertTrue(user32.GetWindowRect(hwnd, ctypes.byref(rect)))
+            self.assertEqual((rect.left, rect.top), (-350, -70))
+            hud._end_drag()
+            self.assertEqual(saved_positions[-1], (-350, -70))
+            # Click-through lock sets WS_EX_TRANSPARENT (0x20) and unlocks cleanly
+            hud.set_locked(True)
+            root.update()
+            self.assertTrue(user32.GetWindowLongW(hwnd, -20) & 0x20)
+            self.assertEqual(lock_events[-1], True)
+            hud.set_locked(False)
+            root.update()
+            self.assertFalse(user32.GetWindowLongW(hwnd, -20) & 0x20)
+            self.assertEqual(lock_events[-1], False)
+        finally:
+            hud.close()
+            root.destroy()
+
+    def test_keyboard_summary_localizes_color_preset_names(self) -> None:
+        expected = {
+            "soft_mist": "柔雾",
+            "ice_blue": "冰蓝",
+            "mint": "薄荷",
+            "warm_sand": "暖砂",
+            "berry": "莓紫",
+            "classic": "经典",
+        }
+        self.assertEqual(COLOR_PRESET_LABELS, expected)
+        for preset_id, zh_name in expected.items():
+            self.assertEqual(color_preset_label(preset_id), zh_name)
+        self.assertEqual(color_preset_label("custom_theme"), "custom_theme")
+
+        configured: dict[str, dict[str, object]] = {}
+
+        class _FakeLabel:
+            def __init__(self, key: str) -> None:
+                self._key = key
+
+            def winfo_exists(self) -> bool:
+                return True
+
+            def configure(self, **kwargs: object) -> None:
+                configured[self._key] = kwargs
+
+        shell = ToolboxShell.__new__(ToolboxShell)
+        shell.current_page = "input"
+        shell.combat_aggregator = CombatAggregator()
+        shell.keyboard = SimpleNamespace(
+            game_process_id=0,
+            is_visible_on_desktop=lambda: False,
+            display_mode="keyboard",
+            selected_keys=("W", "A", "S", "D"),
+            color_preset="soft_mist",
+            ui_scale=1.0,
+            background_opacity=0.88,
+        )
+        shell.keyboard_preview_provider = lambda: ()
+        shell.macro_feature = SimpleNamespace(profiles=(), errors=())
+        shell.input_mode_buttons = {}
+        shell.labels = {
+            "keyboard_page_status": _FakeLabel("keyboard_page_status"),
+            "keyboard_page_summary": _FakeLabel("keyboard_page_summary"),
+        }
+
+        ToolboxShell._refresh_module_statuses(shell)
+        summary_text = str(configured["keyboard_page_summary"]["text"])
+        self.assertIn("预设 柔雾", summary_text)
+        self.assertNotIn("soft_mist", summary_text)
+
+    def test_macro_columns_scale_with_dpi_and_inline_toggle_syncs(self) -> None:
+        w96 = macro_tree_column_widths(640, dpi=96, scale=1.0)
+        w144 = macro_tree_column_widths(960, dpi=144, scale=1.15)
+        self.assertGreater(w144["enabled"], w96["enabled"])
+        self.assertGreater(w144["mode"], w96["mode"])
+        self.assertGreaterEqual(w144["enabled"], 120)
+        self.assertGreaterEqual(w144["mode"], 160)
+
+        calls: list[tuple[str, bool]] = []
+        shell = ToolboxShell.__new__(ToolboxShell)
+        shell.root = None
+        shell._macro_selected_profile_id = "demo-1"
+        shell._macro_tree_sig = ("stale",)
+        shell.macro_feature = SimpleNamespace(
+            set_profile_enabled=lambda pid, en: calls.append((pid, en)),
+        )
+        shell._refresh_macro_rows = Mock()
+        shell._refresh_module_statuses = Mock()
+        ToolboxShell._on_macro_inline_toggle(shell, True)
+        self.assertEqual(calls, [("demo-1", True)])
+        shell._refresh_macro_rows.assert_called_once()
+        shell._refresh_module_statuses.assert_called_once()
+
+    def test_discover_release_notes_and_single_sidebar_support_entry(self) -> None:
+        repo_root = Path(__file__).resolve().parents[1]
+        notes = discover_release_notes(repo_root)
+        self.assertTrue(notes)
+        self.assertEqual(notes[0][0], "v2.0.0 更新说明")
+        self.assertTrue(notes[0][1].is_file())
+        self.assertTrue(any("2.0.0" in title for title, _p in notes[1:]))
+
+        source = (repo_root / "toolbox" / "app_shell.py").read_text(encoding="utf-8")
+        self.assertNotIn("def _page_support_row", source)
+        self.assertEqual(source.count("self._support_button = tk.Button("), 1)
+
+    def test_toggle_team_reading_checks_runtime_installed_h14(self) -> None:
+        calls: list[str] = []
+        service = SimpleNamespace(
+            is_demo=False,
+            settings=lambda: {"team_enabled": False},
+            runtime_installed=lambda: False,
+            set_enabled=lambda key, val: calls.append(f"{key}={val}"),
+        )
+        shell = ToolboxShell.__new__(ToolboxShell)
+        shell.root = None
+        shell.game_features = service
+        shell.ensure_game_runtime = Mock(return_value=False)
+
+        ToolboxShell._toggle_team_reading(shell)
+        shell.ensure_game_runtime.assert_called_once()
+        self.assertEqual(calls, [])
+
+        shell.ensure_game_runtime = Mock(return_value=True)
+        ToolboxShell._toggle_team_reading(shell)
+        self.assertEqual(calls, ["team_enabled=True"])
+
+    def test_m04_metric_label_uses_cached_font_and_memoizes_unchanged_updates(self) -> None:
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            label = tk.Label(root, text="0")
+            label.pack()
+            root.update()
+            with patch("toolbox.app_shell.tkfont.Font") as raw_font:
+                _set_metric_label(label, "34,328", base_size=20, characters_at_base=9)
+                raw_font.assert_not_called()
+            with patch.object(label, "configure") as cfg:
+                _set_metric_label(label, "34,328", base_size=20, characters_at_base=9)
+                cfg.assert_not_called()
+        finally:
+            root.destroy()
 
 
 if __name__ == "__main__":

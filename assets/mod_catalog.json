@@ -12,7 +12,8 @@
       "operation": {
         "kind": "external_trainer",
         "expected_filename": "LostCastle2SoulStoneTrainer v1.2.exe",
-        "bundled": true
+        "bundled": true,
+        "optional_addon_pack": true
       },
       "integrity_policy": {
         "version_note": "文件/标题 1.2；内嵌核心 v5.0；以 SHA-256 识别",
@@ -43,8 +44,12 @@
         "kind": "bepinex_plugin",
         "expected_filename": "LC2GoldFree.dll",
         "bundled": true,
-        "provides": ["lc2goldfree.dll"],
-        "hotkeys": ["F5"],
+        "provides": [
+          "lc2goldfree.dll"
+        ],
+        "hotkeys": [
+          "F5"
+        ],
         "panel_hotkey": "F5",
         "archive_source": {
           "expected_filename": "F5金币编辑器.7z",

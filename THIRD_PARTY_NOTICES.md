@@ -42,6 +42,8 @@ The maintainer-selected 1.9.0 update of 2026-10-11 contains 84 community entries
 
 The separately implemented team status and loadout component, LC2ToolboxFeatures 1.9.0, is project-owned MIT source by 加菲_barista. It does not redistribute the community team module's anti-cheat or broadcast implementation. LC Enhancement Plan remains the attributed third-party work of 茶橘柚、空容、刺心、木亦, managed through its own main entry.
 
+For the 2.0.0 update (2026-12-01), the slim group distribution splits `LostCastle2SoulStoneTrainer v1.2.exe` (72,428,059 bytes, author 恨你不见) into a separate optional companion ZIP while retaining the full curated community MOD library in the main group bundle (`123` community entries and `129` functional payload files totaling `19,915,725` bytes: `22 verified_1201`, `97 static_ok`, `4 outdated_1201`). Entries without verifiable author evidence uniformly display `社区未署名`. Compatibility against the 2026-12-01 game build is tracked per entry (`verified_1201`, `static_ok`, `needs_1201_live_test`, or `outdated_1201`), and incompatible legacy items, encrypted archives, copyrighted 175 MB art packs, and external memory/DLL injectors remain excluded. Project-owned `LC2ToolboxFeatures 2.0.0` (MIT, 加菲_barista) adds five clean-room built-in modules (enemy/boss overhead HP bars, frame boost, summon HP overlay, camera zoom, and cinema mode); third-party suites such as `LC 增强计划` and `海克斯锻体` remain distinct attributed community entries.
+
 ## 7-Zip command-line components
 
 - 7-Zip Copyright (C) 1999-2025 Igor Pavlov.
@@ -53,9 +55,9 @@ The toolbox uses these components only to list and read user-selected ZIP, 7Z, a
 ## BepInEx 6 IL2CPP runtime
 
 - Project: <https://github.com/BepInEx/BepInEx>.
-- Bundled identity: `6.0.0-be.785+6abdba47eeebe08552282e7a58ef0f4a9ab60b62`. The current toolbox pairs it with LC2 Combat Bridge 1.7.4, a read-only local bridge for current-match combat values and final settlement correction. Detailed version history, validation limits and maintenance profiles are documented in the repository rather than repeated in the user package.
-- Prepared runtime archive: `bepinex-runtime.zip`, 40,402,401 bytes, SHA-256 `0B617BC439F53E39680444F1EFD84C2B31A96D144D3267EE06EBEA05B59738A8`.
-- The prepared archive contains 307 runtime/config files and explicitly excludes `BepInEx/plugins`, caches, generated interop, the source package's multiplayer plugin, and every research/debug probe. The toolbox separately installs the pinned project-owned combat Bridge and LC2ToolboxFeatures component.
-- BepInEx is licensed under LGPL-2.1. The complete license is bundled as `运行环境/BepInEx-LICENSE.txt`; the matching source revision is linked in `运行环境/README.txt`.
+- Bundled identity: `6.0.0-be.791+b782da4ac54e1072d2857f4a2f77c80c3ef08005` with UnityDoorstop 4.6.0. The current toolbox pairs it with LC2 Combat Bridge 2.0.0 (a read-only local bridge for current-match combat values and final settlement correction) and LC2ToolboxFeatures 2.0.0. Detailed version history, validation limits and maintenance profiles are documented in the repository rather than repeated in the user package.
+- Prepared runtime archive: `bepinex-runtime.zip`, 40,414,657 bytes, SHA-256 `DC2761E8F5FF5AFA1580101F42146839C11765F0EE638E566BC4822C76EDE8C6`.
+- The prepared archive contains 307 runtime/config files (including offline Unity `6000.3.23` base libraries seed `BepInEx/unity-libs/6000.3.23.zip`) and explicitly excludes `BepInEx/plugins`, caches, generated interop, third-party plugins, and every research/debug probe. The toolbox separately installs the pinned project-owned combat Bridge and LC2ToolboxFeatures component.
+- BepInEx and UnityDoorstop are licensed under LGPL-2.1. The complete licenses are bundled under `运行环境/`; matching source revisions are linked in `运行环境/README.txt`.
 
 First-use setup is explicit and writes only to the selected Lost Castle 2 directory while the exact game process is stopped. The BepInEx console is disabled in the managed default configuration; disk logging remains available for diagnostics. A different existing core requires a selected update with verified backups, preservation of plugins/config and rollback on write failure. Startup-generated Unity libraries are kept separately from immutable bootstrap/core identities.

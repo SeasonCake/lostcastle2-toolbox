@@ -2165,6 +2165,466 @@ class CombatAggregatorTests(unittest.TestCase):
             "未知地图 · FutureMap",
         )
 
+    def test_departed_player_damage_share_never_exceeds_one_hundred_percent(self) -> None:
+        self.aggregator.ingest(
+            common_event(
+                "status",
+                1,
+                status="party_updated",
+                aggregate=False,
+                party_members=[
+                    {"player_id": "local", "player_slot": 0, "is_local": True, "official_damage": 100, "official_boss_damage": 20},
+                    {"player_id": "peer", "player_slot": 1, "is_local": False, "official_damage": 300, "official_boss_damage": 50},
+                ],
+            )
+        )
+        self.aggregator.ingest(
+            common_event(
+                "status",
+                2,
+                status="party_updated",
+                aggregate=False,
+                party_members=[
+                    {"player_id": "local", "player_slot": 0, "is_local": True, "official_damage": 150, "official_boss_damage": 30},
+                ],
+            )
+        )
+        snapshot = self.aggregator.snapshot()
+        self.assertEqual(snapshot.display_scope, "personal")
+        self.assertEqual(snapshot.player_breakdown["local"]["damage_share"], 1.0)
+        self.assertEqual(snapshot.player_breakdown["peer"]["damage_share"], 0.0)
+        self.assertTrue(all(0.0 <= row["damage_share"] <= 1.0 for row in snapshot.player_breakdown.values()))
+
+    def test_midroom_live_tick_updates_only_changed_player_and_metric_anchor(self) -> None:
+        members = [
+            {"player_id": "local", "player_slot": 0, "is_local": True},
+            {"player_id": "peer", "player_slot": 1, "is_local": False},
+        ]
+        self.aggregator.ingest(
+            common_event(
+                "status",
+                1,
+                status="party_updated",
+                aggregate=False,
+                party_members=[
+                    {**members[0], "live_damage": 100, "live_boss_damage": 50},
+                    {**members[1], "live_damage": 200, "live_boss_damage": 80},
+                ],
+            )
+        )
+        # Mid-room hits: local hits boss +30, peer hits mob +40
+        self.aggregator.ingest(
+            common_event(
+                "damage_resolution",
+                2,
+                damage_direction="dealt",
+                settlement_damage=30,
+                applied_hp_damage=30,
+                mitigated_damage=0,
+                overkill_damage=0,
+                is_boss=True,
+                owner_player_id="local",
+                source_token="combat.player.normal",
+            )
+        )
+        self.aggregator.ingest(
+            common_event(
+                "damage_resolution",
+                3,
+                damage_direction="dealt",
+                settlement_damage=40,
+                applied_hp_damage=40,
+                mitigated_damage=0,
+                overkill_damage=0,
+                is_boss=False,
+                owner_player_id="peer",
+                source_token="combat.player.normal",
+            )
+        )
+        # Same room: ONLY local's live_damage ticks up (100 -> 130); peer's live_damage and local's live_boss_damage stay unchanged
+        self.aggregator.ingest(
+            common_event(
+                "status",
+                4,
+                status="party_updated",
+                aggregate=False,
+                party_members=[
+                    {**members[0], "live_damage": 130, "live_boss_damage": 50},
+                    {**members[1], "live_damage": 200, "live_boss_damage": 80},
+                ],
+            )
+        )
+        snapshot = self.aggregator.snapshot()
+        # Peer's +40 tail AND local's +30 boss tail are preserved!
+        self.assertEqual(snapshot.player_breakdown["peer"]["damage_dealt"], 240)
+        self.assertEqual(snapshot.player_breakdown["local"]["damage_dealt"], 130)
+        self.assertEqual(snapshot.player_breakdown["local"]["boss_damage"], 80)
+
+    def test_display_scope_personal_source_isolation_boss_dps_and_reset_run(self) -> None:
+        members = [
+            {"player_id": "local", "player_slot": 0, "is_local": True},
+            {"player_id": "peer", "player_slot": 1, "is_local": False},
+        ]
+        self.aggregator.ingest(
+            common_event("status", 1, status="party_updated", aggregate=False, party_members=members)
+        )
+        self.aggregator.ingest(
+            common_event(
+                "damage_resolution",
+                2,
+                monotonic_ms=1_000,
+                damage_direction="dealt",
+                settlement_damage=200,
+                applied_hp_damage=200,
+                mitigated_damage=0,
+                overkill_damage=0,
+                is_boss=True,
+                owner_player_id="local",
+                source_token="combat.player.normal",
+            )
+        )
+        self.aggregator.ingest(
+            common_event(
+                "damage_resolution",
+                3,
+                monotonic_ms=2_000,
+                damage_direction="dealt",
+                settlement_damage=400,
+                applied_hp_damage=400,
+                mitigated_damage=0,
+                overkill_damage=0,
+                is_boss=True,
+                owner_player_id="peer",
+                source_token="combat.player.normal",
+            )
+        )
+        # Remote teammate resource heal should NOT leak into personal_source_breakdown (H-10)
+        self.aggregator.ingest(
+            common_event(
+                "resource_change",
+                4,
+                monotonic_ms=2_500,
+                resource="hp",
+                effective_delta=80,
+                blocked=False,
+                overflow=0,
+                player_id="peer",
+                source_token="EatFood",
+            )
+        )
+        snap = self.aggregator.snapshot(monotonic_ms=3_000)
+        self.assertEqual(snap.display_scope, "personal")
+        self.assertEqual(snap.recent_10s_dps, snap.recent_dps)
+        self.assertEqual(snap.personal_recent_10s_dps, snap.personal_recent_dps)
+        self.assertAlmostEqual(snap.boss_dps, 600 / 2.0)
+        self.assertAlmostEqual(snap.personal_boss_dps, 200 / 2.0)
+        self.assertNotIn("EatFood", snap.personal_source_breakdown)
+        self.assertIn("EatFood", snap.source_breakdown)
+
+        # Manual reset_run() zeros stats for Training Room while continuing same session/sequence!
+        cleared = self.aggregator.reset_run()
+        self.assertEqual(cleared.session_id, "session-a")
+        self.assertEqual(cleared.connection_state, "live")
+        self.assertEqual(cleared.total_damage, 0)
+        self.assertEqual(cleared.boss_damage, 0)
+        self.assertEqual(cleared.detected_player_count, 2)
+
+        # Next hit in same session continues smoothly without SequenceError
+        self.aggregator.ingest(
+            common_event(
+                "damage_resolution",
+                5,
+                monotonic_ms=4_000,
+                damage_direction="dealt",
+                settlement_damage=55,
+                applied_hp_damage=55,
+                mitigated_damage=0,
+                overkill_damage=0,
+                is_boss=False,
+                owner_player_id="local",
+                source_token="combat.player.normal",
+            )
+        )
+        after = self.aggregator.snapshot(monotonic_ms=5_000)
+        self.assertEqual(after.personal_damage, 55)
+        self.assertEqual(after.total_damage, 55)
+
+    def test_p1_7_reset_run_survives_first_official_settlement_transition(self) -> None:
+        self.aggregator.ingest(
+            common_event(
+                "status",
+                1,
+                monotonic_ms=1_000,
+                status="party_updated",
+                aggregate=False,
+                party_members=[
+                    {
+                        "player_id": "local",
+                        "player_slot": 0,
+                        "is_local": True,
+                        "live_damage": 100,
+                        "live_boss_damage": 40,
+                    }
+                ],
+            )
+        )
+        self.assertEqual(self.aggregator.snapshot(monotonic_ms=1_000).total_damage, 100)
+
+        # Reset Training Room run BEFORE any official settlement arrives
+        cleared = self.aggregator.reset_run()
+        self.assertEqual(cleared.total_damage, 0)
+        self.assertEqual(cleared.boss_damage, 0)
+
+        # +10 live damage, +5 live boss damage
+        self.aggregator.ingest(
+            common_event(
+                "status",
+                2,
+                monotonic_ms=2_000,
+                status="party_updated",
+                aggregate=False,
+                party_members=[
+                    {
+                        "player_id": "local",
+                        "player_slot": 0,
+                        "is_local": True,
+                        "live_damage": 110,
+                        "live_boss_damage": 45,
+                    }
+                ],
+            )
+        )
+        mid = self.aggregator.snapshot(monotonic_ms=2_000)
+        self.assertEqual(mid.total_damage, 10)
+        self.assertEqual(mid.boss_damage, 5)
+
+        # First official settlement arrives with cumulative 110 / 45 -> must stay 10 / 5, NOT jump to 110 / 45!
+        self.aggregator.ingest(
+            common_event(
+                "status",
+                3,
+                monotonic_ms=3_000,
+                status="party_updated",
+                aggregate=False,
+                party_members=[
+                    {
+                        "player_id": "local",
+                        "player_slot": 0,
+                        "is_local": True,
+                        "live_damage": 110,
+                        "live_boss_damage": 45,
+                        "official_damage": 110,
+                        "official_boss_damage": 45,
+                    }
+                ],
+            )
+        )
+        settled = self.aggregator.snapshot(monotonic_ms=3_000)
+        self.assertEqual(settled.total_damage, 10)
+        self.assertEqual(settled.boss_damage, 5)
+
+        # (B) Intervening roster sample omitting live_damage before reset_run() must still carry last_live_damage!
+        omitted = CombatAggregator(registry=self.aggregator.registry)
+        omitted.ingest(
+            common_event(
+                "status",
+                1,
+                monotonic_ms=1_000,
+                status="party_updated",
+                aggregate=False,
+                party_members=[
+                    {
+                        "player_id": "local",
+                        "player_slot": 0,
+                        "is_local": True,
+                        "live_damage": 100,
+                        "live_boss_damage": 40,
+                    }
+                ],
+            )
+        )
+        # Intervening roster update omits live_damage / live_boss_damage
+        omitted.ingest(
+            common_event(
+                "status",
+                2,
+                monotonic_ms=1_500,
+                status="party_updated",
+                aggregate=False,
+                party_members=[
+                    {"player_id": "local", "player_slot": 0, "is_local": True}
+                ],
+            )
+        )
+        omitted.reset_run()
+        omitted.ingest(
+            common_event(
+                "status",
+                3,
+                monotonic_ms=2_500,
+                status="party_updated",
+                aggregate=False,
+                party_members=[
+                    {
+                        "player_id": "local",
+                        "player_slot": 0,
+                        "is_local": True,
+                        "official_damage": 110,
+                        "official_boss_damage": 45,
+                    }
+                ],
+            )
+        )
+        omitted_snap = omitted.snapshot(monotonic_ms=2_500)
+        self.assertEqual(omitted_snap.total_damage, 10)
+        self.assertEqual(omitted_snap.boss_damage, 5)
+
+    def test_p1_8_departed_peer_never_contaminates_personal_metrics_or_slotless_share(self) -> None:
+        # (A) Peer deals 100 then leaves -> local personal DPS and sources stay 0 / empty
+        self.aggregator.ingest(
+            common_event(
+                "status",
+                1,
+                monotonic_ms=1_000,
+                status="party_updated",
+                aggregate=False,
+                party_members=[
+                    {"player_id": "local", "player_slot": 0, "is_local": True},
+                    {"player_id": "peer", "player_slot": 1, "is_local": False},
+                ],
+            )
+        )
+        self.aggregator.ingest(
+            common_event(
+                "damage_resolution",
+                2,
+                monotonic_ms=1_500,
+                damage_direction="dealt",
+                settlement_damage=100,
+                applied_hp_damage=100,
+                mitigated_damage=0,
+                overkill_damage=0,
+                is_boss=False,
+                owner_player_id="peer",
+                source_token="combat.player.normal",
+            )
+        )
+        self.aggregator.ingest(
+            common_event(
+                "status",
+                3,
+                monotonic_ms=2_000,
+                status="party_updated",
+                aggregate=False,
+                party_members=[
+                    {"player_id": "local", "player_slot": 0, "is_local": True},
+                ],
+            )
+        )
+        snap = self.aggregator.snapshot(monotonic_ms=2_000)
+        self.assertEqual(snap.display_scope, "personal")
+        self.assertEqual(snap.personal_damage, 0)
+        self.assertEqual(snap.personal_recent_dps, 0.0)
+        self.assertEqual(snap.personal_source_breakdown, {})
+        self.assertEqual(snap.player_breakdown["peer"]["damage_share"], 0.0)
+
+        # (B) Remaining active local member with player_slot=None -> departed peer STILL gets 0.0 share!
+        slotless = CombatAggregator(registry=self.aggregator.registry)
+        slotless.ingest(
+            common_event(
+                "status",
+                1,
+                monotonic_ms=1_000,
+                status="party_updated",
+                aggregate=False,
+                party_members=[
+                    {"player_id": "local", "player_slot": None, "is_local": True},
+                    {"player_id": "peer", "player_slot": 1, "is_local": False},
+                ],
+            )
+        )
+        slotless.ingest(
+            common_event(
+                "damage_resolution",
+                2,
+                monotonic_ms=1_500,
+                damage_direction="dealt",
+                settlement_damage=100,
+                applied_hp_damage=100,
+                mitigated_damage=0,
+                overkill_damage=0,
+                is_boss=False,
+                owner_player_id="peer",
+                source_token="combat.player.normal",
+            )
+        )
+        slotless.ingest(
+            common_event(
+                "status",
+                3,
+                monotonic_ms=2_000,
+                status="party_updated",
+                aggregate=False,
+                party_members=[
+                    {"player_id": "local", "player_slot": None, "is_local": True},
+                ],
+            )
+        )
+        snap_slotless = slotless.snapshot(monotonic_ms=2_000)
+        self.assertEqual(snap_slotless.total_damage, 0)
+        self.assertEqual(snap_slotless.personal_damage, 0)
+        self.assertEqual(snap_slotless.player_breakdown["peer"]["damage_share"], 0.0)
+        self.assertEqual(snap_slotless.player_breakdown["local"]["damage_share"], 0.0)
+
+        # (C) Remote-only survivor roster (empty local_player_ids) must NEVER leak remote DPS or sources into personal metrics!
+        remote_only = CombatAggregator(registry=self.aggregator.registry)
+        remote_only.ingest(
+            common_event(
+                "status",
+                1,
+                monotonic_ms=1_000,
+                status="party_updated",
+                aggregate=False,
+                party_members=[
+                    {"player_id": "local", "player_slot": 0, "is_local": True},
+                    {"player_id": "peer", "player_slot": 1, "is_local": False},
+                ],
+            )
+        )
+        remote_only.ingest(
+            common_event(
+                "damage_resolution",
+                2,
+                monotonic_ms=1_500,
+                damage_direction="dealt",
+                settlement_damage=100,
+                applied_hp_damage=100,
+                mitigated_damage=0,
+                overkill_damage=0,
+                is_boss=True,
+                owner_player_id="peer",
+                source_token="combat.player.normal",
+            )
+        )
+        remote_only.ingest(
+            common_event(
+                "status",
+                3,
+                monotonic_ms=2_000,
+                status="party_updated",
+                aggregate=False,
+                party_members=[
+                    {"player_id": "peer2", "player_slot": 2, "is_local": False},
+                ],
+            )
+        )
+        snap_remote = remote_only.snapshot(monotonic_ms=2_000)
+        self.assertEqual(snap_remote.personal_damage, 0)
+        self.assertEqual(snap_remote.personal_boss_damage, 0)
+        self.assertEqual(snap_remote.personal_recent_dps, 0.0)
+        self.assertEqual(snap_remote.personal_boss_dps, 0.0)
+        self.assertEqual(snap_remote.personal_source_breakdown, {})
+
 
 if __name__ == "__main__":
     unittest.main()

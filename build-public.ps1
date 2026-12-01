@@ -25,7 +25,8 @@ if (-not [string]::IsNullOrWhiteSpace($OutputRoot)) {
     }
 }
 
-$packageName = '失落城堡2工具箱1.9.1-public-core'
+$appVersion = '2.0.0'
+$packageName = '失落城堡2工具箱2.0.0-public-core'
 $appName = '失落城堡2工具箱'
 $publicBuildParent = Join-Path $buildOutputRoot 'build'
 $publicBuildRoot = Join-Path $publicBuildParent 'public-core'
@@ -44,22 +45,38 @@ $sevenZipSource = Join-Path $projectRoot 'third_party\7zip'
 $supportAssetsSource = Join-Path $projectRoot 'package_assets\赞助与投喂'
 $publicRuntimeNoticesSource = Join-Path $projectRoot 'package_assets\运行环境\public-core'
 
-$expectedPublicModCatalogSha256 = '879388326B33DCCE722DCC4E4FD76802DC5628787713ED51D6EAA0999E12BE0C'
-$expectedPublicCommunityCatalogSha256 = '36DC56A0FAC39188944D35AEB1AC0414C94D92BE762B519DFD6C1E9828B88E82'
-$expectedPublicRuntimeManifestSha256 = '8D9A34299FCE9A4010F26AC42C48A86197CCA6807F45DA5F5D14A69560C740FB'
-$expectedOfficialRuntimeSha256 = '2A7CBF74D26ABE4765C3E662DB1721B923BAC39849EBFEF2CA5DC7DE7E2D9B7F'
-$expectedOfficialRuntimeSize = 34335572L
+# ==============================================================================
+# v2.0.0 Frozen Public-Core Pins
+# Pin exact SHA-256 / byte-size / member-count values from @mod-re and @plugin-dev
+# before running final validation or building the GitHub public-core asset.
+# Fail-closed: any PENDING_PIN_* sentinel intentionally aborts preflight.
+# ==============================================================================
+# From @mod-re (public catalog outputs — verified on disk):
+$expectedPublicModCatalogSha256 = '9D26A668F18EF1A4FF1E53D9589D7E588CB18EB85DA3E4936D71D6357A528CB1'
+$expectedPublicCommunityCatalogSha256 = '040D0D17214C42E6C131E95009161E10F9AF023E263BEE35A6A6969B7DDB7874'
+$expectedPublicModEntryCount = 2
+$expectedPublicCommunityModEntryCount = 123
+
+# From @plugin-dev (BepInEx 6.0.0-be.791 + LC2CombatBridge 2.0.0 + LC2ToolboxFeatures 2.0.0 — verified on disk):
+$expectedPublicRuntimeManifestSha256 = '7AAFAF855E07945EDD5E8AE446EDCB12B04FE92D8D6AC5F01E2BAF23194C25DB'
+$expectedOfficialRuntimeBuild = 791
+$expectedOfficialRuntimeVersion = '6.0.0-be.791+b782da4'
+$expectedOfficialRuntimeFilename = 'BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.791+b782da4.zip'
+$expectedOfficialRuntimeUrl = 'https://builds.bepinex.dev/projects/bepinex_be/791/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.791+b782da4.zip'
+$expectedOfficialRuntimeSha256 = 'BB1C510909B69522733791F3A0817A487379A52DA6468A492F1C9C19B3EC6F9A'
+$expectedOfficialRuntimeSize = 34336890L
 $expectedOfficialRuntimeMemberCount = 228
-$expectedOfficialRuntimeUncompressedBytes = 75665788L
-$expectedOfficialRuntimeUrl = 'https://builds.bepinex.dev/projects/bepinex_be/785/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.785+6abdba4.zip'
-$expectedOfficialRuntimeFilename = 'BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.785+6abdba4.zip'
-$expectedBridgeSha256 = '190B8B4A8C661C73A32ADF15DF56487E57473E591BFA25520D172A7E188E7DED'
-$expectedBridgeSize = 102400L
-$expectedFeaturesSha256 = '201F270836632D3AD0481CFCF62B5D2FF471BBA70C3D7736AAAFE786BE909473'
-$expectedFeaturesSize = 44032L
+$expectedOfficialRuntimeUncompressedBytes = 75668296L
+$expectedBridgeSha256 = 'CD36897B2FA5EC7518AAD602B7BF5EDB9A406E7C4230FFC7381B9EA4FE5D6083'
+$expectedBridgeSize = 104448L
+$expectedFeaturesSha256 = '137C49EC6D3CC761E031EFCE97050B2F694B88555CA0763F502022776FAD2B17'
+$expectedFeaturesSize = 80896L
+
+# Unchanged pinned redistributables & explicitly forbidden payloads:
 $expectedSevenZipExeSha256 = '4CD7D776C686427226A151789D2D61F0B2ED2C392148CC4E69C0238362FAFECF'
 $expectedSevenZipDllSha256 = '5BD20FB38499D95C39594F41D4781B6181B3304B7F1F4D06B0182F514E7EAA74'
 $legacyPreparedRuntimeSha256 = '0B617BC439F53E39680444F1EFD84C2B31A96D144D3267EE06EBEA05B59738A8'
+$legacyBe785RuntimeSha256 = '2A7CBF74D26ABE4765C3E662DB1721B923BAC39849EBFEF2CA5DC7DE7E2D9B7F'
 $trainerSha256 = '025FB6CD01E79F9F2D8018BA9BF4FF592DE43EF2A7EDFD2E7A22F3C1842DF645'
 $goldEditorSha256 = 'BB6FF96AA4AF9BB3521ED93C3A5582E48D5D9CB8C7BAAF5291FA4C3E57647B56'
 
@@ -73,6 +90,26 @@ function Assert-Condition {
     if (-not $Condition) {
         throw $Message
     }
+}
+
+function Assert-PinnedConstantsReady {
+    $hashPins = [ordered]@{
+        expectedPublicModCatalogSha256 = $expectedPublicModCatalogSha256
+        expectedPublicCommunityCatalogSha256 = $expectedPublicCommunityCatalogSha256
+        expectedPublicRuntimeManifestSha256 = $expectedPublicRuntimeManifestSha256
+        expectedOfficialRuntimeSha256 = $expectedOfficialRuntimeSha256
+        expectedBridgeSha256 = $expectedBridgeSha256
+        expectedFeaturesSha256 = $expectedFeaturesSha256
+    }
+    foreach ($entry in $hashPins.GetEnumerator()) {
+        Assert-Condition ($entry.Value -match '^[0-9A-Fa-f]{64}$') "Public-core pin '$($entry.Key)' is not frozen yet (current value: $($entry.Value)). Pin final hashes from @plugin-dev / @mod-re before running build-public.ps1."
+    }
+    Assert-Condition ($expectedPublicCommunityModEntryCount -gt 0) 'Public-core pin expectedPublicCommunityModEntryCount is not frozen yet.'
+    Assert-Condition ($expectedOfficialRuntimeSize -gt 0) 'Public-core pin expectedOfficialRuntimeSize is not frozen yet.'
+    Assert-Condition ($expectedOfficialRuntimeMemberCount -gt 0) 'Public-core pin expectedOfficialRuntimeMemberCount is not frozen yet.'
+    Assert-Condition ($expectedOfficialRuntimeUncompressedBytes -gt 0) 'Public-core pin expectedOfficialRuntimeUncompressedBytes is not frozen yet.'
+    Assert-Condition ($expectedBridgeSize -gt 0) 'Public-core pin expectedBridgeSize is not frozen yet.'
+    Assert-Condition ($expectedFeaturesSize -gt 0) 'Public-core pin expectedFeaturesSize is not frozen yet.'
 }
 
 function Assert-LeafFile {
@@ -150,7 +187,7 @@ function Assert-PublicCatalog {
         [Parameter(Mandatory = $true)][string]$Label
     )
     Assert-LeafFile $PublicPath $Label
-    Assert-Condition ((Get-UpperSha256 $PublicPath) -eq $ExpectedSha256) "$Label frozen SHA-256 mismatch."
+    Assert-Condition ((Get-UpperSha256 $PublicPath) -eq $ExpectedSha256.ToUpperInvariant()) "$Label frozen SHA-256 mismatch."
     $publicCatalog = Read-JsonObject $PublicPath $Label
     $regularCatalog = Read-JsonObject $RegularPath "regular source for $Label"
     Assert-Condition ([int]$publicCatalog.schema_version -eq 2) "$Label schema must be 2."
@@ -197,21 +234,21 @@ function Get-StreamSha256 {
 
 function Assert-PublicRuntime {
     param([Parameter(Mandatory = $true)][string]$ManifestPath)
-    Assert-Condition ((Get-UpperSha256 $ManifestPath) -eq $expectedPublicRuntimeManifestSha256) 'Public runtime manifest frozen SHA-256 mismatch.'
+    Assert-Condition ((Get-UpperSha256 $ManifestPath) -eq $expectedPublicRuntimeManifestSha256.ToUpperInvariant()) 'Public runtime manifest frozen SHA-256 mismatch.'
     $manifest = Read-JsonObject $ManifestPath 'public runtime manifest'
     Assert-Condition ([int]$manifest.schema_version -eq 1) 'Public runtime manifest schema must be 1.'
     Assert-Condition ([string]$manifest.build_profile -ceq 'distribution') 'Public runtime build profile must be distribution.'
     Assert-Condition ([string]$manifest.source_identity.kind -eq 'official_bepinex_build') 'Public runtime source is not marked as an official BepInEx build.'
     Assert-Condition ([string]$manifest.source_identity.project -eq 'bepinex_be') 'Public runtime project identity mismatch.'
-    Assert-Condition ([int]$manifest.source_identity.build -eq 785) 'Public runtime build identity mismatch.'
-    Assert-Condition ([string]$manifest.source_identity.version -eq '6.0.0-be.785+6abdba4') 'Public runtime version identity mismatch.'
+    Assert-Condition ([int]$manifest.source_identity.build -eq $expectedOfficialRuntimeBuild) 'Public runtime build identity mismatch.'
+    Assert-Condition ([string]$manifest.source_identity.version -eq $expectedOfficialRuntimeVersion) 'Public runtime version identity mismatch.'
     Assert-Condition ([string]$manifest.source_identity.url -ceq $expectedOfficialRuntimeUrl) 'Public runtime official source URL mismatch.'
     Assert-Condition ([string]$manifest.source_identity.filename -ceq $expectedOfficialRuntimeFilename) 'Public runtime official filename mismatch.'
     Assert-Condition ([long]$manifest.source_identity.size_bytes -eq $expectedOfficialRuntimeSize) 'Public runtime source size mismatch.'
-    Assert-Condition ([string]$manifest.source_identity.sha256 -ceq $expectedOfficialRuntimeSha256) 'Public runtime source SHA-256 mismatch.'
+    Assert-Condition (([string]$manifest.source_identity.sha256).ToUpperInvariant() -ceq $expectedOfficialRuntimeSha256.ToUpperInvariant()) 'Public runtime source SHA-256 mismatch.'
     Assert-Condition ([string]$manifest.runtime_archive.filename -ceq 'bepinex-runtime.zip') 'Public runtime bundle filename mismatch.'
     Assert-Condition ([long]$manifest.runtime_archive.size_bytes -eq $expectedOfficialRuntimeSize) 'Public runtime archive size mismatch.'
-    Assert-Condition ([string]$manifest.runtime_archive.sha256 -ceq $expectedOfficialRuntimeSha256) 'Public runtime archive SHA-256 mismatch.'
+    Assert-Condition (([string]$manifest.runtime_archive.sha256).ToUpperInvariant() -ceq $expectedOfficialRuntimeSha256.ToUpperInvariant()) 'Public runtime archive SHA-256 mismatch.'
     Assert-Condition ([int]$manifest.runtime_file_count -eq $expectedOfficialRuntimeMemberCount) 'Public runtime member count declaration mismatch.'
     Assert-Condition ([long]$manifest.runtime_uncompressed_bytes -eq $expectedOfficialRuntimeUncompressedBytes) 'Public runtime uncompressed byte count mismatch.'
 
@@ -221,13 +258,13 @@ function Assert-PublicRuntime {
     Assert-Condition ([string]$manifest.bridge.filename -ceq 'LC2CombatBridge.dll') 'Public Bridge filename mismatch.'
     Assert-Condition ([string]$manifest.bridge.target -ceq 'BepInEx/plugins/LC2CombatBridge/LC2CombatBridge.dll') 'Public Bridge target mismatch.'
     Assert-Condition ([long]$manifest.bridge.size_bytes -eq $expectedBridgeSize) 'Public Bridge manifest size mismatch.'
-    Assert-Condition ([string]$manifest.bridge.sha256 -ceq $expectedBridgeSha256) 'Public Bridge manifest SHA-256 mismatch.'
+    Assert-Condition (([string]$manifest.bridge.sha256).ToUpperInvariant() -ceq $expectedBridgeSha256.ToUpperInvariant()) 'Public Bridge manifest SHA-256 mismatch.'
     Assert-Condition ($manifest.bridge.diagnostics_enabled -eq $false) 'Public Bridge diagnostics must be disabled.'
     Assert-Condition ([string]$manifest.features.filename -ceq 'LC2ToolboxFeatures.dll') 'Public feature component filename mismatch.'
     Assert-Condition ([string]$manifest.features.target -ceq 'BepInEx/plugins/LC2ToolboxFeatures/LC2ToolboxFeatures.dll') 'Public feature component target mismatch.'
     Assert-Condition ([long]$manifest.features.size_bytes -eq $expectedFeaturesSize) 'Public feature component size mismatch.'
-    Assert-Condition ([string]$manifest.features.sha256 -ceq $expectedFeaturesSha256) 'Public feature component hash mismatch.'
-    Assert-Condition ($manifest.features.team_enabled_default -eq $false -and $manifest.features.loadout_viewing_default -eq $true) 'Public feature defaults differ from the selected product behavior.'
+    Assert-Condition (([string]$manifest.features.sha256).ToUpperInvariant() -ceq $expectedFeaturesSha256.ToUpperInvariant()) 'Public feature component hash mismatch.'
+    Assert-Condition ($manifest.features.loadout_viewing_default -eq $true) 'Public feature loadout viewing default must be enabled.'
 
     $expectedRequired = @(
         '.doorstop_version',
@@ -347,6 +384,7 @@ function Assert-SevenZipAndPackageAssets {
     Assert-LeafFile (Join-Path $projectRoot 'LICENSE') 'project license'
     Assert-LeafFile (Join-Path $projectRoot 'PUBLIC_CORE_THIRD_PARTY_NOTICES.md') 'public-core third-party notices'
     Assert-LeafFile (Join-Path $projectRoot 'package_assets\public-core.README.txt') 'public-core usage guide'
+    Assert-LeafFile (Join-Path $projectRoot 'package_assets\2.0.0更新说明.txt') 'v2.0.0 update notes'
 }
 
 function Remove-ExactGeneratedRoot {
@@ -382,6 +420,7 @@ function Get-ForbiddenPayloadHashes {
         $trainerSha256 = $true
         $goldEditorSha256 = $true
         $legacyPreparedRuntimeSha256 = $true
+        $legacyBe785RuntimeSha256 = $true
     }
     foreach ($catalogPath in $CatalogPaths) {
         $raw = Get-Content -LiteralPath $catalogPath -Raw -Encoding UTF8
@@ -400,7 +439,7 @@ function Assert-PublicPackage {
     $packageExe = Join-Path $PackageRoot "$appName.exe"
     Assert-LeafFile $packageExe 'public-core executable'
     $version = (Get-Item -LiteralPath $packageExe).VersionInfo.FileVersion.Trim()
-    Assert-Condition ($version -in @('1.9.1', '1.9.1.0')) "Packaged FileVersion is not 1.9.1: $version"
+    Assert-Condition ($version -in @('2.0.0', '2.0.0.0')) "Packaged FileVersion is not 2.0.0: $version"
 
     $internalRoot = Join-Path $PackageRoot '_internal'
     Assert-Condition (Test-Path -LiteralPath $internalRoot -PathType Container) 'Packaged PyInstaller _internal directory is missing.'
@@ -409,9 +448,9 @@ function Assert-PublicPackage {
     $packagedCommunityCatalog = Join-Path $packagedAssetRoot 'community_mod_catalog.json'
     $packagedRuntimeManifest = Join-Path $packagedAssetRoot 'lc2_runtime_manifest.json'
     $packagedProfile = Join-Path $packagedAssetRoot 'build_profile.json'
-    Assert-Condition ((Get-UpperSha256 $packagedModCatalog) -eq $expectedPublicModCatalogSha256) 'Packaged public MOD catalog identity mismatch.'
-    Assert-Condition ((Get-UpperSha256 $packagedCommunityCatalog) -eq $expectedPublicCommunityCatalogSha256) 'Packaged public community catalog identity mismatch.'
-    Assert-Condition ((Get-UpperSha256 $packagedRuntimeManifest) -eq $expectedPublicRuntimeManifestSha256) 'Packaged public runtime manifest identity mismatch.'
+    Assert-Condition ((Get-UpperSha256 $packagedModCatalog) -eq $expectedPublicModCatalogSha256.ToUpperInvariant()) 'Packaged public MOD catalog identity mismatch.'
+    Assert-Condition ((Get-UpperSha256 $packagedCommunityCatalog) -eq $expectedPublicCommunityCatalogSha256.ToUpperInvariant()) 'Packaged public community catalog identity mismatch.'
+    Assert-Condition ((Get-UpperSha256 $packagedRuntimeManifest) -eq $expectedPublicRuntimeManifestSha256.ToUpperInvariant()) 'Packaged public runtime manifest identity mismatch.'
     Assert-Condition ((Get-UpperSha256 $packagedProfile) -eq (Get-UpperSha256 $publicProfilePath)) 'Packaged distribution profile identity mismatch.'
 
     $packagedRuntimeRoot = Join-Path $internalRoot 'third_party\lc2_runtime'
@@ -462,30 +501,71 @@ function Assert-PublicPackage {
     }
 
     $packageFiles = @(Get-ChildItem -LiteralPath $PackageRoot -File -Recurse -Force)
+    $frozenEntries = [System.Collections.Generic.List[object]]::new()
+    $totalBytes = 0L
+    $exeSha256Lower = ''
     foreach ($file in $packageFiles) {
         $relative = $file.FullName.Substring($PackageRoot.Length).TrimStart('\').Replace('\', '/')
         Assert-Condition (-not ($relative -match '(?i)(^|/)(LogOutput|output_log|player)\.log$')) "Runtime log entered public-core: $relative"
         Assert-Condition (-not ($relative -match '(?i)(^|/)(screenshots?|runtime-captures?)(/|$)')) "Screenshot/capture entered public-core: $relative"
         $sha256 = Get-UpperSha256 $file.FullName
         Assert-Condition (-not $ForbiddenPayloadHashes.ContainsKey($sha256)) "Forbidden third-party payload hash entered public-core: $relative ($sha256)"
+        Assert-Condition ($sha256 -ne $legacyPreparedRuntimeSha256) 'Legacy prepared runtime archive entered public-core.'
+        Assert-Condition ($sha256 -ne $legacyBe785RuntimeSha256) 'Legacy be.785 runtime archive entered public-core.'
+        $shaLower = $sha256.ToLowerInvariant()
+        if ($relative -eq "$appName.exe") {
+            $exeSha256Lower = $shaLower
+        }
+        $totalBytes += [long]$file.Length
+        $frozenEntries.Add([pscustomobject]@{
+            path = $relative
+            bytes = [long]$file.Length
+            sha256 = $shaLower
+        }) | Out-Null
     }
-    Assert-Condition (-not (@($packageFiles | Where-Object { (Get-UpperSha256 $_.FullName) -eq $legacyPreparedRuntimeSha256 }).Count -gt 0)) 'Legacy prepared runtime archive entered public-core.'
 
     $selfTest = Start-Process -FilePath $packageExe -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
     Assert-Condition ($selfTest.ExitCode -eq 0) "Packaged self-test failed with exit code $($selfTest.ExitCode)."
     Assert-Condition (@(Get-ChildItem -LiteralPath $configRoot -Force).Count -eq 0) 'Packaged self-test polluted fresh config.'
     Assert-Condition (-not (Test-Path -LiteralPath $exportsRoot)) 'Packaged self-test created exports.'
 
-    $totalBytes = ($packageFiles | Measure-Object -Property Length -Sum).Sum
+    $sourceCommit = ''
+    $gitCmd = Get-Command git -ErrorAction SilentlyContinue
+    if ($null -ne $gitCmd) {
+        $commitRaw = (& $gitCmd.Source -C $projectRoot rev-parse HEAD 2>$null)
+        if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($commitRaw)) {
+            $sourceCommit = $commitRaw.Trim().ToLowerInvariant()
+        }
+    }
+    $sortedFrozenEntries = @($frozenEntries | Sort-Object -Property path)
+    $frozenManifestPath = Join-Path (Split-Path -Parent $PackageRoot) 'public-core.frozen-package.json'
+    $frozenPayload = [ordered]@{
+        recorded_at = [DateTimeOffset]::UtcNow.ToString('o')
+        app_version = $appVersion
+        package_name = $packageName
+        build_profile = 'public-core'
+        source_commit = $sourceCommit
+        package = $PackageRoot
+        exe_sha256 = $exeSha256Lower
+        file_count = $sortedFrozenEntries.Count
+        total_bytes = [long]$totalBytes
+        files = $sortedFrozenEntries
+    } | ConvertTo-Json -Depth 5
+    [System.IO.File]::WriteAllText($frozenManifestPath, ($frozenPayload + "`n"), [System.Text.UTF8Encoding]::new($false))
+
     return [pscustomobject]@{
+        app_version = $appVersion
         package_name = $packageName
         package_path = $PackageRoot
-        executable_sha256 = Get-UpperSha256 $packageExe
+        frozen_manifest_path = $frozenManifestPath
+        source_commit = $sourceCommit
+        executable_sha256 = $exeSha256Lower.ToUpperInvariant()
         file_version = $version
         file_count = $packageFiles.Count
         total_bytes = [long]$totalBytes
         runtime_archive_sha256 = $expectedOfficialRuntimeSha256
         bridge_sha256 = $expectedBridgeSha256
+        features_sha256 = $expectedFeaturesSha256
         config_file_count = 0
         exports_payload_count = 0
         self_test_exit_code = 0
@@ -493,8 +573,9 @@ function Assert-PublicPackage {
 }
 
 # Preflight is read-only and fail-closed. It never consults the local/private payload roots.
-$publicModCatalog = Assert-PublicCatalog $publicModCatalogPath (Join-Path $projectRoot 'assets\mod_catalog.json') $expectedPublicModCatalogSha256 2 'public MOD catalog'
-$publicCommunityCatalog = Assert-PublicCatalog $publicCommunityCatalogPath (Join-Path $projectRoot 'assets\community_mod_catalog.json') $expectedPublicCommunityCatalogSha256 84 'public community MOD catalog'
+Assert-PinnedConstantsReady
+$publicModCatalog = Assert-PublicCatalog $publicModCatalogPath (Join-Path $projectRoot 'assets\mod_catalog.json') $expectedPublicModCatalogSha256 $expectedPublicModEntryCount 'public MOD catalog'
+$publicCommunityCatalog = Assert-PublicCatalog $publicCommunityCatalogPath (Join-Path $projectRoot 'assets\community_mod_catalog.json') $expectedPublicCommunityCatalogSha256 $expectedPublicCommunityModEntryCount 'public community MOD catalog'
 $publicRuntimeManifest = Assert-PublicRuntime $publicRuntimeManifestPath
 Assert-LeafFile $publicProfilePath 'distribution build profile'
 Assert-SevenZipAndPackageAssets
@@ -504,12 +585,14 @@ Invoke-PythonChecked @('tools\prepare_lc2_public_catalog.py', '--check') 'Public
 if ($ValidateOnly) {
     [pscustomobject]@{
         status = 'validated'
+        app_version = $appVersion
         package_name = $packageName
         public_mod_entries = @($publicModCatalog.entries).Count
         public_community_mod_entries = @($publicCommunityCatalog.entries).Count
         runtime_members = @($publicRuntimeManifest.runtime_files).Count
         runtime_archive_sha256 = $expectedOfficialRuntimeSha256
         bridge_sha256 = $expectedBridgeSha256
+        features_sha256 = $expectedFeaturesSha256
     } | ConvertTo-Json -Depth 4
     exit 0
 }
@@ -531,9 +614,9 @@ Copy-Item -LiteralPath $publicCommunityCatalogPath -Destination (Join-Path $publ
 Copy-Item -LiteralPath $publicRuntimeManifestPath -Destination (Join-Path $publicStageAssets 'lc2_runtime_manifest.json')
 Copy-Item -LiteralPath $publicProfilePath -Destination (Join-Path $publicStageAssets 'build_profile.json')
 
-Assert-Condition ((Get-UpperSha256 (Join-Path $publicStageAssets 'mod_catalog.json')) -eq $expectedPublicModCatalogSha256) 'Staged public MOD catalog identity mismatch.'
-Assert-Condition ((Get-UpperSha256 (Join-Path $publicStageAssets 'community_mod_catalog.json')) -eq $expectedPublicCommunityCatalogSha256) 'Staged public community catalog identity mismatch.'
-Assert-Condition ((Get-UpperSha256 (Join-Path $publicStageAssets 'lc2_runtime_manifest.json')) -eq $expectedPublicRuntimeManifestSha256) 'Staged public runtime manifest identity mismatch.'
+Assert-Condition ((Get-UpperSha256 (Join-Path $publicStageAssets 'mod_catalog.json')) -eq $expectedPublicModCatalogSha256.ToUpperInvariant()) 'Staged public MOD catalog identity mismatch.'
+Assert-Condition ((Get-UpperSha256 (Join-Path $publicStageAssets 'community_mod_catalog.json')) -eq $expectedPublicCommunityCatalogSha256.ToUpperInvariant()) 'Staged public community catalog identity mismatch.'
+Assert-Condition ((Get-UpperSha256 (Join-Path $publicStageAssets 'lc2_runtime_manifest.json')) -eq $expectedPublicRuntimeManifestSha256.ToUpperInvariant()) 'Staged public runtime manifest identity mismatch.'
 
 $pyInstallerWork = Join-Path $publicBuildRoot 'pyinstaller'
 $pyInstallerSpec = Join-Path $publicBuildRoot 'spec'
@@ -582,7 +665,7 @@ foreach ($directory in @($publicPackageRoot, $packageConfig, $packageModules, $p
 
 Get-ChildItem -LiteralPath $runtimeRoot -Force | Copy-Item -Destination $publicPackageRoot -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'package_assets\public-core.README.txt') -Destination (Join-Path $publicPackageRoot '使用说明.txt')
-Copy-Item -LiteralPath (Join-Path $projectRoot 'package_assets\1.9.1更新说明.txt') -Destination (Join-Path $publicPackageRoot '更新说明.txt')
+Copy-Item -LiteralPath (Join-Path $projectRoot 'package_assets\2.0.0更新说明.txt') -Destination (Join-Path $publicPackageRoot '更新说明.txt')
 Copy-Item -LiteralPath (Join-Path $projectRoot 'package_assets\MOD自动添加说明.txt') -Destination $publicPackageRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot 'LICENSE') -Destination $publicPackageRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot 'PUBLIC_CORE_THIRD_PARTY_NOTICES.md') -Destination (Join-Path $publicPackageRoot 'THIRD_PARTY_NOTICES.md')

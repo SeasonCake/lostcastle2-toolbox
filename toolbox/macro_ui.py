@@ -6,9 +6,8 @@ from pathlib import Path
 import queue
 import tkinter as tk
 from tkinter import messagebox, ttk
-from typing import Any
+from typing import Any, Callable, Iterable
 
-from .app_shell import RoundedPanel
 from .macro_config import (
     EMERGENCY_KEY,
     EMERGENCY_MODIFIERS,
@@ -23,23 +22,55 @@ from .macro_model import (
     macro_profile_to_dict,
     parse_macro_profile,
 )
+from .ui_theme import (
+    ACCENT,
+    ACCENT_HOVER,
+    ACCENT_SOFT,
+    ACCENT_SOFT_TEXT,
+    ACCENT_TEXT,
+    AMBER,
+    AMBER_BG,
+    AMBER_BORDER,
+    BG,
+    BORDER,
+    BORDER_STRONG,
+    GREEN,
+    GREEN_BG,
+    MUTED,
+    RED,
+    SELECTION,
+    SIDEBAR_HOVER,
+    SURFACE,
+    SURFACE_ALT,
+    TEXT,
+    font_spec,
+    px,
+)
+from .ui_widgets import (
+    ActionButton,
+    RoundedPanel,
+    StatusPill,
+    ToggleSwitch,
+    center_window_over,
+    tk_geometry,
+)
 from .windows_input import MOUSE_FLAGS, VK_CODES, WindowsSendInputBackend
+from .windows_windowing import clamp_window_position, nearest_monitor_work_area, window_dpi
 
 
-BG = "#F3EEE3"
-PANEL = "#FBF9F4"
-CONTROL = "#F3EBDD"
-CONTROL_HOVER = "#E8DDCD"
-CAPTURE_CONTROL = "#E3D6C4"
-CAPTURE_HOVER = "#D8C9B5"
-OUTLINE = "#D7CAB7"
-TEXT = "#292725"
-MUTED = "#6F675E"
-ACCENT = "#D86F4C"
-ACCENT_DARK = "#D86F4C"
-GOOD = "#397B64"
-PAUSED = "#956B38"
-BAD = "#C34B37"
+# Unified warm-studio aliases preserved for test compatibility
+PANEL = SURFACE
+CONTROL = SURFACE_ALT
+CONTROL_HOVER = SIDEBAR_HOVER
+CAPTURE_CONTROL = ACCENT_SOFT
+CAPTURE_HOVER = SELECTION
+OUTLINE = BORDER
+ACCENT_DARK = ACCENT
+GOOD = GREEN
+PAUSED = AMBER
+BAD = RED
+
+ALL_MODIFIERS: tuple[str, ...] = ("CTRL", "ALT", "SHIFT")
 
 MODE_LABELS = {
     "once": "按一次：执行一遍",
@@ -161,12 +192,33 @@ def _is_key_down(key: str) -> bool:
     return bool(virtual_key and ctypes.windll.user32.GetAsyncKeyState(virtual_key) & 0x8000)
 
 
-class MacroFeature:
-    """Owns macro configuration, global trigger polling and the editor window."""
+def trigger_chord_matches(
+    trigger_key: str,
+    required_modifiers: Iterable[str],
+    *,
+    key_down: Callable[[str], bool] = _is_key_down,
+) -> bool:
+    """Return True only when trigger_key is down and pressed modifiers match exactly (H-05)."""
+    if not key_down(trigger_key):
+        return False
+    required = frozenset(str(mod).upper() for mod in required_modifiers)
+    pressed = frozenset(mod for mod in ALL_MODIFIERS if key_down(mod))
+    return pressed == required
 
-    def __init__(self, root: tk.Misc, config_dir: Path) -> None:
+
+class MacroFeature:
+    """Owns macro configuration, global trigger polling, inline toggles, and editor window."""
+
+    def __init__(
+        self,
+        root: tk.Misc,
+        config_dir: Path,
+        *,
+        on_profiles_changed: Callable[[], None] | None = None,
+    ) -> None:
         self.root = root
         self.config_path = config_dir / "macros.json"
+        self.on_profiles_changed = on_profiles_changed
         self.profiles, self.errors = load_macro_config(self.config_path)
         if not self.config_path.exists() and not self.errors:
             try:
@@ -178,12 +230,16 @@ class MacroFeature:
             WindowsSendInputBackend("LostCastle2.exe"), self._status_queue.put
         )
         self.window: tk.Toplevel | None = None
+        self._dpi = 96
         self.profile_list: tk.Listbox | None = None
         self.status_label: tk.Label | None = None
         self.runtime_label: tk.Label | None = None
         self.step_tree: ttk.Treeview | None = None
         self.vars: dict[str, tk.Variable] = {}
         self.modifier_vars: dict[str, tk.BooleanVar] = {}
+        self._modifier_buttons: dict[str, tk.Button] = {}
+        self._enabled_switch: ToggleSwitch | None = None
+        self._enabled_state_label: tk.Label | None = None
         self._editing_steps: list[dict[str, Any]] = []
         self._selected_index: int | None = None
         self._loaded_step_index: int | None = None
@@ -206,6 +262,46 @@ class MacroFeature:
         self._closed = False
         self._after_id = self.root.after(20, self._tick)
 
+    def set_on_profiles_changed(self, callback: Callable[[], None] | None) -> None:
+        self.on_profiles_changed = callback
+
+    def _notify_profiles_changed(self) -> None:
+        callback = getattr(self, "on_profiles_changed", None)
+        if callback is not None:
+            try:
+                callback()
+            except Exception:
+                pass
+
+    def set_profile_enabled(self, profile_id: str, enabled: bool) -> MacroProfile:
+        """Toggle a macro profile inline (e.g., directly from the main macro overview list)."""
+        if self.errors:
+            raise MacroProfileError("配置文件含错误；为避免覆盖原内容，暂不允许修改。")
+        index = next((i for i, p in enumerate(self.profiles) if p.id == profile_id), None)
+        if index is None:
+            raise MacroProfileError(f"未找到宏方案：{profile_id}")
+        data = macro_profile_to_dict(self.profiles[index])
+        data["enabled"] = bool(enabled)
+        updated = parse_macro_profile(data)
+        profiles = list(self.profiles)
+        profiles[index] = updated
+        save_macro_config(self.config_path, profiles)
+        self.controller.stop_all("config_changed")
+        self.profiles = tuple(profiles)
+        self.errors = []
+        if self.window is not None and self.profile_list is not None:
+            preserve = self._selected_index
+            self._refresh_profile_list(select=preserve)
+        self._notify_profiles_changed()
+        return updated
+
+    def toggle_profile_enabled(self, profile_id: str) -> bool:
+        profile = next((p for p in self.profiles if p.id == profile_id), None)
+        if profile is None:
+            raise MacroProfileError(f"未找到宏方案：{profile_id}")
+        updated = self.set_profile_enabled(profile_id, not profile.enabled)
+        return updated.enabled
+
     def open_window(self) -> None:
         if self.window is not None:
             try:
@@ -217,143 +313,145 @@ class MacroFeature:
                 self.window = None
         window = tk.Toplevel(self.root)
         self.window = window
-        window.title("失落城堡2工具箱 · 宏")
+        self._dpi = window_dpi(self.root)
+        dpi = self._dpi
+        window.title("失落城堡2工具箱 · 按键宏")
         window.configure(bg=BG)
         window.geometry(self._initial_geometry(window))
-        window.minsize(780, 680)
+        window.minsize(px(760, dpi), px(620, dpi))
         window.attributes("-topmost", False)
 
-        header = tk.Frame(window, bg=BG, padx=20, pady=12)
+        header = tk.Frame(window, bg=SURFACE, padx=px(20, dpi), pady=px(12, dpi))
         header.pack(fill="x")
         tk.Label(
             header,
-            text="按键宏",
-            bg=BG,
+            text="按键宏编辑器",
+            bg=SURFACE,
             fg=TEXT,
-            font=("Microsoft YaHei UI", 18, "bold"),
+            font=font_spec("page_title", dpi=dpi),
         ).pack(side="left")
         tk.Label(
             header,
-            text="只在 LostCastle2.exe 为前台时执行",
-            bg=BG,
+            text="仅在 LostCastle2.exe 为前台时执行",
+            bg=SURFACE,
             fg=MUTED,
-            font=("Microsoft YaHei UI", 9),
-        ).pack(side="left", padx=(12, 0), pady=(8, 0))
-        self.runtime_label = tk.Label(
-            header,
-            text="● 待命 · 仅在游戏前台执行",
-            bg=BG,
-            fg=MUTED,
-            font=("Microsoft YaHei UI", 9, "bold"),
-        )
-        self.runtime_label.pack(side="right", pady=(8, 0))
+            font=font_spec("caption", dpi=dpi),
+        ).pack(side="left", padx=(px(12, dpi), 0), pady=(px(4, dpi), 0))
+        self.runtime_label = StatusPill(header, "● 待命 · 仅在游戏前台执行", kind="neutral", dpi=dpi)
+        self.runtime_label.pack(side="right")
+        tk.Frame(window, bg=BORDER, height=1).pack(fill="x")
 
+        # Auto-height emergency notice banner (never clips on HiDPI!)
         notice_panel = RoundedPanel(
             window,
-            fill="#EEE2D2",
-            outline="#DDCBB8",
-            height=44,
-            content_padx=14,
-            content_pady=4,
+            fill=AMBER_BG,
+            outline=AMBER_BORDER,
+            radius=px(10, dpi),
+            height=None,
+            content_padx=px(14, dpi),
+            content_pady=px(7, dpi),
         )
-        notice_panel.pack(fill="x", padx=20)
+        notice_panel.pack(fill="x", padx=px(20, dpi), pady=(px(10, dpi), 0))
         notice = notice_panel.content
         tk.Label(
             notice,
             text="紧急停止  Ctrl + Shift + F12",
-            bg="#EEE2D2",
-            fg="#7A573F",
-            font=("Microsoft YaHei UI", 10, "bold"),
+            bg=AMBER_BG,
+            fg=AMBER,
+            font=font_spec("body_bold", dpi=dpi),
         ).pack(side="left")
-        tk.Label(
+        notice_hint = tk.Label(
             notice,
-            text="切出游戏、退出或修改配置时也会立即停止并释放按键。",
-            bg="#EEE2D2",
+            text="切出游戏、退出或修改配置时立即停止并释放按键。",
+            bg=AMBER_BG,
             fg=MUTED,
-            font=("Microsoft YaHei UI", 9),
+            font=font_spec("caption", dpi=dpi),
+            anchor="e",
+            justify="right",
+        )
+        notice_hint.pack(side="right", fill="x", expand=True, padx=(px(12, dpi), 0))
+
+        # Reserve footer first so Save/Stop stay visible at minimum height
+        footer_border = tk.Frame(window, bg=BORDER, height=1)
+        footer_border.pack(side="bottom", fill="x")
+        footer = tk.Frame(window, bg=SURFACE, padx=px(20, dpi), pady=px(10, dpi))
+        footer.pack(side="bottom", fill="x")
+        self.status_label = tk.Label(
+            footer,
+            text="",
+            bg=SURFACE,
+            fg=MUTED,
+            font=font_spec("caption", dpi=dpi),
+            anchor="w",
+        )
+        self.status_label.pack(side="left", fill="x", expand=True, padx=(0, px(12, dpi)))
+        ActionButton(
+            footer, "停止全部", lambda: self.controller.stop_all("ui_stop"), variant="secondary", dpi=dpi
+        ).pack(side="right", padx=(px(8, dpi), 0))
+        ActionButton(
+            footer, "保存当前宏", self._save_selected, variant="primary", dpi=dpi
         ).pack(side="right")
 
-        content = tk.Frame(window, bg=BG, padx=20, pady=10)
+        content = tk.Frame(window, bg=BG, padx=px(20, dpi), pady=px(10, dpi))
         content.pack(fill="both", expand=True)
+
         left_panel = RoundedPanel(
             content,
-            fill=PANEL,
-            outline=OUTLINE,
-            height=520,
-            content_padx=12,
-            content_pady=12,
+            fill=SURFACE,
+            outline=BORDER,
+            radius=px(12, dpi),
+            height=px(480, dpi),
+            content_padx=px(12, dpi),
+            content_pady=px(12, dpi),
         )
-        left_panel.configure(width=240)
+        left_panel.configure(width=px(235, dpi))
         left_panel.pack(side="left", fill="y")
         left = left_panel.content
+
         right_panel = RoundedPanel(
             content,
-            fill=PANEL,
-            outline=OUTLINE,
-            height=520,
-            content_padx=16,
-            content_pady=14,
+            fill=SURFACE,
+            outline=BORDER,
+            radius=px(12, dpi),
+            height=px(480, dpi),
+            content_padx=px(16, dpi),
+            content_pady=px(14, dpi),
         )
-        right_panel.pack(side="left", fill="both", expand=True, padx=(12, 0))
+        right_panel.pack(side="left", fill="both", expand=True, padx=(px(12, dpi), 0))
         right = right_panel.content
 
         tk.Label(
             left,
             text="宏方案",
-            bg=PANEL,
-            fg=ACCENT,
-            font=("Microsoft YaHei UI", 11, "bold"),
-        ).pack(anchor="w", pady=(0, 8))
+            bg=SURFACE,
+            fg=ACCENT_SOFT_TEXT,
+            font=font_spec("section", dpi=dpi),
+        ).pack(anchor="w", pady=(0, px(8, dpi)))
         self.profile_list = tk.Listbox(
             left,
-            bg="#F7F2E9",
+            bg=SURFACE_ALT,
             fg=TEXT,
-            selectbackground="#E4D6C4",
+            selectbackground=SELECTION,
             selectforeground=TEXT,
             activestyle="none",
             highlightthickness=1,
-            highlightbackground=OUTLINE,
+            highlightbackground=BORDER,
             relief="flat",
             bd=0,
-            font=("Microsoft YaHei UI", 9),
+            font=font_spec("body", dpi=dpi),
         )
         self.profile_list.pack(fill="both", expand=True)
         self.profile_list.bind("<<ListboxSelect>>", self._on_profile_select)
 
-        self._button(left, "＋ 新建宏", lambda: self._new_profile("once"), accent=True).pack(
-            fill="x", pady=(10, 0)
-        )
-        self._button(left, "删除所选", self._delete_selected, danger=True).pack(
-            fill="x", pady=(7, 0)
-        )
+        ActionButton(
+            left, "＋ 新建宏", lambda: self._new_profile("once"), variant="primary", dpi=dpi
+        ).pack(fill="x", pady=(px(10, dpi), 0))
+        ActionButton(
+            left, "删除所选", self._delete_selected, variant="danger", dpi=dpi
+        ).pack(fill="x", pady=(px(7, dpi), 0))
 
         self._advanced_visible = False
         self._build_editor(right)
-
-        footer = tk.Frame(window, bg=BG, padx=20, pady=0)
-        footer.pack(fill="x")
-        self.status_label = tk.Label(
-            footer,
-            text="",
-            bg=BG,
-            fg=MUTED,
-            font=("Microsoft YaHei UI", 9),
-            anchor="w",
-        )
-        self.status_label.pack(side="left", fill="x", expand=True)
-        self._button(footer, "停止全部", lambda: self.controller.stop_all("ui_stop")).pack(
-            side="right", padx=(8, 0)
-        )
-        self._button(footer, "保存当前宏", self._save_selected, accent=True, width=12).pack(
-            side="right"
-        )
-
-        # Reserve the action bar from the bottom before allowing the editor to
-        # consume the remaining height. This keeps Save/Stop visible at min size.
-        content.pack_forget()
-        footer.pack_forget()
-        footer.pack(side="bottom", fill="x", pady=(0, 12))
-        content.pack(fill="both", expand=True)
 
         self._refresh_profile_list(select=0 if self.profiles else None)
         if self.errors:
@@ -371,14 +469,34 @@ class MacroFeature:
         self._close_window(force=True)
 
     def _initial_geometry(self, window: tk.Toplevel) -> str:
-        width = min(980, max(780, window.winfo_screenwidth() - 120))
-        height = min(820, max(680, window.winfo_screenheight() - 100))
-        x = max(20, (window.winfo_screenwidth() - width) // 2)
-        y = max(20, (window.winfo_screenheight() - height) // 2)
-        return f"{width}x{height}+{x}+{y}"
+        dpi = self._dpi or window_dpi(self.root)
+        try:
+            ref_x = self.root.winfo_rootx()
+            ref_y = self.root.winfo_rooty()
+            ref_w = max(1, self.root.winfo_width())
+            ref_h = max(1, self.root.winfo_height())
+        except tk.TclError:
+            ref_x, ref_y = 0, 0
+            ref_w = window.winfo_screenwidth()
+            ref_h = window.winfo_screenheight()
+        work = nearest_monitor_work_area(
+            ref_x,
+            ref_y,
+            ref_w,
+            ref_h,
+            fallback_width=window.winfo_screenwidth(),
+            fallback_height=window.winfo_screenheight(),
+        )
+        width = min(px(940, dpi), max(px(760, dpi), work[2] - work[0] - 80))
+        height = min(px(780, dpi), max(px(620, dpi), work[3] - work[1] - 80))
+        x = ref_x + (ref_w - width) // 2
+        y = ref_y + (ref_h - height) // 2
+        cx, cy = clamp_window_position(x, y, width, height, work)
+        return tk_geometry(width, height, cx, cy)
 
     def _build_editor(self, parent: tk.Frame) -> None:
-        top = tk.Frame(parent, bg=PANEL)
+        dpi = self._dpi
+        top = tk.Frame(parent, bg=SURFACE)
         top.pack(fill="x")
         self.vars = {
             "name": tk.StringVar(),
@@ -392,8 +510,9 @@ class MacroFeature:
             "step_ms": tk.StringVar(value="50"),
         }
         self.modifier_vars = {
-            key: tk.BooleanVar(value=False) for key in ("CTRL", "ALT", "SHIFT")
+            key: tk.BooleanVar(value=False) for key in ALL_MODIFIERS
         }
+        self._modifier_buttons.clear()
         for name in (
             "name",
             "enabled",
@@ -405,45 +524,62 @@ class MacroFeature:
             self.vars[name].trace_add("write", self._mark_dirty)
         for variable in self.modifier_vars.values():
             variable.trace_add("write", self._mark_dirty)
+        self.vars["enabled"].trace_add("write", self._sync_enabled_label)
         self.vars["step_action"].trace_add("write", self._on_step_editor_change)
         self.vars["step_key"].trace_add("write", self._mark_step_draft)
         self.vars["step_ms"].trace_add("write", self._mark_step_draft)
 
-        tk.Label(top, text="名称", bg=PANEL, fg=MUTED, font=("Microsoft YaHei UI", 8)).grid(
+        tk.Label(top, text="名称", bg=SURFACE, fg=MUTED, font=font_spec("caption", dpi=dpi)).grid(
             row=0, column=0, sticky="w"
         )
         name_entry = self._entry(top, self.vars["name"])
-        name_entry.grid(row=1, column=0, columnspan=3, sticky="ew", padx=(0, 10))
-        tk.Checkbutton(
-            top,
-            text="启用",
-            variable=self.vars["enabled"],
-            bg=PANEL,
-            fg=TEXT,
-            activebackground=PANEL,
-            activeforeground=TEXT,
-            selectcolor=ACCENT_DARK,
-            highlightthickness=0,
-            bd=0,
-            font=("Microsoft YaHei UI", 9, "bold"),
-        ).grid(row=1, column=3, sticky="e")
+        name_entry.grid(row=1, column=0, columnspan=2, sticky="ew", padx=(0, px(12, dpi)), ipady=px(3, dpi))
+
+        # Crisp ToggleSwitch for macro enabled (OFF looks unmistakably OFF!)
+        enable_box = tk.Frame(top, bg=SURFACE)
+        enable_box.grid(row=1, column=2, sticky="e")
+        self._enabled_state_label = tk.Label(
+            enable_box,
+            text="未启用",
+            bg=SURFACE,
+            fg=MUTED,
+            font=font_spec("body_bold", dpi=dpi),
+        )
+        self._enabled_state_label.pack(side="left", padx=(0, px(8, dpi)))
+        self._enabled_switch = ToggleSwitch(
+            enable_box,
+            variable=self.vars["enabled"],  # type: ignore[arg-type]
+            dpi=dpi,
+        )
+        self._enabled_switch.pack(side="left")
         top.grid_columnconfigure(0, weight=1)
 
-        trigger = tk.Frame(parent, bg=CONTROL, padx=12, pady=10)
-        trigger.pack(fill="x", pady=(12, 10))
+        trigger = tk.Frame(
+            parent,
+            bg=SURFACE_ALT,
+            highlightthickness=1,
+            highlightbackground=BORDER,
+            padx=px(12, dpi),
+            pady=px(10, dpi),
+        )
+        trigger.pack(fill="x", pady=(px(10, dpi), px(10, dpi)))
         tk.Label(
             trigger,
             text="如何启动这个宏",
-            bg=CONTROL,
-            fg=ACCENT,
-            font=("Microsoft YaHei UI", 10, "bold"),
-        ).grid(row=0, column=0, columnspan=6, sticky="w", pady=(0, 7))
-        tk.Label(trigger, text="主按键", bg=CONTROL, fg=MUTED).grid(
-            row=1, column=0, sticky="w", pady=(0, 3)
+            bg=SURFACE_ALT,
+            fg=ACCENT_SOFT_TEXT,
+            font=font_spec("section", dpi=dpi),
+        ).grid(row=0, column=0, columnspan=6, sticky="w", pady=(0, px(6, dpi)))
+        tk.Label(trigger, text="主按键", bg=SURFACE_ALT, fg=MUTED, font=font_spec("caption", dpi=dpi)).grid(
+            row=1, column=0, sticky="w", pady=(0, px(3, dpi))
         )
-        tk.Label(trigger, text="同时按（可选）", bg=CONTROL, fg=MUTED).grid(
-            row=1, column=1, columnspan=3, sticky="w", padx=(8, 0), pady=(0, 3)
-        )
+        tk.Label(
+            trigger,
+            text="同时按修饰键（精确匹配，不会误触单键）",
+            bg=SURFACE_ALT,
+            fg=MUTED,
+            font=font_spec("caption", dpi=dpi),
+        ).grid(row=1, column=1, columnspan=4, sticky="w", padx=(px(10, dpi), 0), pady=(0, px(3, dpi)))
         self._key_picker(
             trigger,
             target="trigger_key",
@@ -451,161 +587,228 @@ class MacroFeature:
             values=TRIGGER_KEYS,
             width=7,
         ).grid(row=2, column=0, sticky="ew")
-        for column, modifier in enumerate(("CTRL", "ALT", "SHIFT"), start=1):
-            tk.Checkbutton(
+
+        # Modifier toggle pills (clear unchecked/checked states — zero orange unchecked illusion!)
+        for column, modifier in enumerate(ALL_MODIFIERS, start=1):
+            btn = tk.Button(
                 trigger,
-                text=modifier,
-                variable=self.modifier_vars[modifier],
-                bg=CONTROL,
-                fg=TEXT,
-                activebackground=CONTROL,
-                activeforeground=TEXT,
-                selectcolor=ACCENT_DARK,
-                highlightthickness=0,
+                text=f"○ {modifier}",
+                command=lambda m=modifier: self._toggle_modifier(m),
+                relief="flat",
                 bd=0,
-                font=("Segoe UI", 8, "bold"),
-            ).grid(row=2, column=column, padx=(8, 0))
+                highlightthickness=1,
+                highlightbackground=BORDER,
+                padx=px(10, dpi),
+                pady=px(4, dpi),
+                cursor="hand2",
+                font=font_spec("caption_bold", dpi=dpi),
+            )
+            btn.grid(row=2, column=column, padx=(px(8, dpi), 0))
+            self._modifier_buttons[modifier] = btn
+            self.modifier_vars[modifier].trace_add(
+                "write", lambda *_a, m=modifier: self._sync_modifier_button(m)
+            )
+            self._sync_modifier_button(modifier)
         trigger.grid_columnconfigure(4, weight=1)
 
-        runtime_limit = tk.Frame(trigger, bg=CONTROL)
-        runtime_limit.grid(row=3, column=0, columnspan=6, sticky="ew", pady=(9, 0))
+        runtime_limit = tk.Frame(trigger, bg=SURFACE_ALT)
+        runtime_limit.grid(row=3, column=0, columnspan=6, sticky="ew", pady=(px(9, dpi), 0))
         tk.Label(
             runtime_limit,
             text="运行方式",
-            bg=CONTROL,
+            bg=SURFACE_ALT,
             fg=MUTED,
-            font=("Microsoft YaHei UI", 9),
+            font=font_spec("caption", dpi=dpi),
         ).pack(side="left")
-        self._combo(runtime_limit, self.vars["mode"], tuple(MODE_IDS), width=17).pack(
-            side="left", padx=(7, 12)
+        self._combo(runtime_limit, self.vars["mode"], tuple(MODE_IDS), width=19).pack(
+            side="left", padx=(px(6, dpi), px(12, dpi))
         )
         tk.Label(
             runtime_limit,
             text="最长运行",
-            bg=CONTROL,
+            bg=SURFACE_ALT,
             fg=MUTED,
-            font=("Microsoft YaHei UI", 9),
+            font=font_spec("caption", dpi=dpi),
         ).pack(side="left")
-        self._entry(runtime_limit, self.vars["max_runtime_seconds"], width=5).pack(
-            side="left", padx=(7, 5)
+        self._entry(runtime_limit, self.vars["max_runtime_seconds"], width=6).pack(
+            side="left", padx=(px(6, dpi), px(4, dpi)), ipady=px(2, dpi)
         )
         tk.Label(
             runtime_limit,
             text="秒",
-            bg=CONTROL,
+            bg=SURFACE_ALT,
             fg=MUTED,
-            font=("Microsoft YaHei UI", 9),
+            font=font_spec("caption", dpi=dpi),
         ).pack(side="left")
 
-        self.advanced_button = self._button(
+        self.advanced_button = ActionButton(
             runtime_limit,
-            "更多",
+            "循环间隔",
             self._toggle_advanced_settings,
-            width=4,
+            variant="subtle",
+            compact=True,
+            dpi=dpi,
         )
         self.advanced_button.pack(side="right")
-        steps_header = tk.Frame(parent, bg=PANEL)
-        steps_header.pack(fill="x", pady=(2, 6))
+
+        steps_header = tk.Frame(parent, bg=SURFACE)
+        steps_header.pack(fill="x", pady=(px(2, dpi), px(6, dpi)))
         tk.Label(
             steps_header,
             text="动作步骤",
-            bg=PANEL,
-            fg=ACCENT,
-            font=("Microsoft YaHei UI", 10, "bold"),
+            bg=SURFACE,
+            fg=ACCENT_SOFT_TEXT,
+            font=font_spec("section", dpi=dpi),
         ).pack(side="left")
         tk.Label(
             steps_header,
             text="按执行顺序从上到下排列",
-            bg=PANEL,
+            bg=SURFACE,
             fg=MUTED,
-            font=("Microsoft YaHei UI", 8),
+            font=font_spec("caption", dpi=dpi),
         ).pack(side="right")
 
         style = ttk.Style(parent)
-        style.theme_use("clam")
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
         style.configure(
             "Macro.Treeview",
-            background="#F7F2E9",
-            fieldbackground="#F7F2E9",
+            background=SURFACE,
+            fieldbackground=SURFACE,
             foreground=TEXT,
-            bordercolor=OUTLINE,
-            rowheight=28,
-            font=("Microsoft YaHei UI", 9),
+            bordercolor=BORDER,
+            rowheight=px(28, dpi),
+            font=font_spec("body", dpi=dpi),
         )
         style.configure(
             "Macro.Treeview.Heading",
-            background=CONTROL,
+            background=SURFACE_ALT,
             foreground=TEXT,
             relief="flat",
-            font=("Microsoft YaHei UI", 9, "bold"),
+            font=font_spec("caption_bold", dpi=dpi),
         )
         style.map(
             "Macro.Treeview",
-            background=[("selected", "#E4D6C4")],
+            background=[("selected", SELECTION)],
             foreground=[("selected", TEXT)],
         )
-        tree_host = tk.Frame(parent, bg=OUTLINE, padx=1, pady=1)
-        self.step_tree = ttk.Treeview(
-            tree_host,
-            columns=("index", "action", "key", "duration"),
-            show="headings",
-            selectmode="browse",
-            style="Macro.Treeview",
-            # Two visible rows are the supported minimum; the packed tree
-            # expands to show more rows whenever the editor has room.
-            height=2,
-        )
-        for column, title, width, anchor in (
-            ("index", "#", 38, "center"),
-            ("action", "动作", 100, "w"),
-            ("key", "按键", 100, "center"),
-            ("duration", "时长 / 等待", 130, "center"),
-        ):
-            self.step_tree.heading(column, text=title)
-            self.step_tree.column(column, width=width, anchor=anchor, stretch=column == "action")
-        self.step_tree.pack(fill="both", expand=True)
-        step_scrollbar = ttk.Scrollbar(
-            tree_host,
-            orient="vertical",
-            command=self.step_tree.yview,
-        )
-        self.step_tree.configure(yscrollcommand=step_scrollbar.set)
-        self.step_tree.pack_forget()
-        self.step_tree.pack(side="left", fill="both", expand=True)
-        step_scrollbar.pack(side="right", fill="y")
-        self.step_tree.bind("<<TreeviewSelect>>", self._load_selected_step)
 
-        editor = tk.Frame(parent, bg=PANEL)
-        editor.pack(side="bottom", fill="x", pady=(9, 0))
-        fields = tk.Frame(editor, bg=PANEL)
+        # Reserve step editor at bottom first so Treeview expands cleanly
+        editor = tk.Frame(parent, bg=SURFACE)
+        editor.pack(side="bottom", fill="x", pady=(px(10, dpi), 0))
+        fields = tk.Frame(editor, bg=SURFACE)
         fields.pack(fill="x")
-        tk.Label(fields, text="动作", bg=PANEL, fg=MUTED).grid(row=0, column=0, sticky="w")
-        self.step_key_label = tk.Label(fields, text="按键", bg=PANEL, fg=MUTED)
-        self.step_key_label.grid(row=0, column=1, sticky="w", padx=(8, 0))
-        self.step_ms_label = tk.Label(fields, text="按住时长 (ms)", bg=PANEL, fg=MUTED)
-        self.step_ms_label.grid(row=0, column=2, sticky="w", padx=(8, 0))
-        self._combo(fields, self.vars["step_action"], tuple(ACTION_IDS), width=10).grid(row=1, column=0, sticky="ew")
+        tk.Label(fields, text="动作", bg=SURFACE, fg=MUTED, font=font_spec("caption", dpi=dpi)).grid(
+            row=0, column=0, sticky="w"
+        )
+        self.step_key_label = tk.Label(
+            fields, text="按键", bg=SURFACE, fg=MUTED, font=font_spec("caption", dpi=dpi)
+        )
+        self.step_key_label.grid(row=0, column=1, sticky="w", padx=(px(8, dpi), 0))
+        self.step_ms_label = tk.Label(
+            fields, text="按住时长 (ms)", bg=SURFACE, fg=MUTED, font=font_spec("caption", dpi=dpi)
+        )
+        self.step_ms_label.grid(row=0, column=2, sticky="w", padx=(px(8, dpi), 0))
+        self._combo(fields, self.vars["step_action"], tuple(ACTION_IDS), width=10).grid(
+            row=1, column=0, sticky="ew", pady=(px(2, dpi), 0)
+        )
         self._key_picker(
             fields,
             target="step_key",
             variable=self.vars["step_key"],
             values=STEP_KEYS,
             width=7,
-        ).grid(row=1, column=1, sticky="ew", padx=(8, 0))
+        ).grid(row=1, column=1, sticky="ew", padx=(px(8, dpi), 0), pady=(px(2, dpi), 0))
         self.step_ms_entry = self._entry(fields, self.vars["step_ms"], width=12)
-        self.step_ms_entry.grid(row=1, column=2, sticky="ew", padx=(8, 0))
+        self.step_ms_entry.grid(
+            row=1, column=2, sticky="ew", padx=(px(8, dpi), 0), pady=(px(2, dpi), 0), ipady=px(3, dpi)
+        )
         fields.grid_columnconfigure(0, weight=1)
         fields.grid_columnconfigure(1, weight=1)
         fields.grid_columnconfigure(2, weight=1)
-        actions = tk.Frame(editor, bg=PANEL)
-        actions.pack(fill="x", pady=(8, 0))
-        self._button(actions, "添加到末尾", self._add_step, accent=True, width=10).pack(side="left")
-        self._button(actions, "替换所选", self._replace_step, width=9).pack(side="left", padx=5)
-        self._button(actions, "删除所选", self._remove_step, danger=True, width=9).pack(side="left")
-        self._button(actions, "下移", lambda: self._move_step(1), width=6).pack(side="right")
-        self._button(actions, "上移", lambda: self._move_step(-1), width=6).pack(side="right", padx=(0, 5))
+
+        actions = tk.Frame(editor, bg=SURFACE)
+        actions.pack(fill="x", pady=(px(8, dpi), 0))
+        ActionButton(actions, "添加到末尾", self._add_step, variant="primary", compact=True, dpi=dpi).pack(
+            side="left"
+        )
+        ActionButton(actions, "替换所选", self._replace_step, variant="soft", compact=True, dpi=dpi).pack(
+            side="left", padx=px(6, dpi)
+        )
+        ActionButton(actions, "删除所选", self._remove_step, variant="danger", compact=True, dpi=dpi).pack(
+            side="left"
+        )
+        ActionButton(
+            actions, "下移", lambda: self._move_step(1), variant="secondary", compact=True, dpi=dpi
+        ).pack(side="right")
+        ActionButton(
+            actions, "上移", lambda: self._move_step(-1), variant="secondary", compact=True, dpi=dpi
+        ).pack(side="right", padx=(0, px(6, dpi)))
+
+        tree_host = tk.Frame(parent, bg=BORDER, padx=1, pady=1)
         tree_host.pack(fill="both", expand=True)
+        self.step_tree = ttk.Treeview(
+            tree_host,
+            columns=("index", "action", "key", "duration"),
+            show="headings",
+            selectmode="browse",
+            style="Macro.Treeview",
+            height=3,
+        )
+        for column, title, width, anchor in (
+            ("index", "#", px(42, dpi), "center"),
+            ("action", "动作", px(120, dpi), "w"),
+            ("key", "按键", px(105, dpi), "center"),
+            ("duration", "时长 / 等待", px(135, dpi), "center"),
+        ):
+            self.step_tree.heading(column, text=title)
+            self.step_tree.column(column, width=width, anchor=anchor, stretch=column == "action")
+        step_scrollbar = ttk.Scrollbar(
+            tree_host, orient="vertical", command=self.step_tree.yview, style="Toolbox.Vertical.TScrollbar"
+        )
+        self.step_tree.configure(yscrollcommand=step_scrollbar.set)
+        self.step_tree.pack(side="left", fill="both", expand=True)
+        step_scrollbar.pack(side="right", fill="y")
+        self.step_tree.bind("<<TreeviewSelect>>", self._load_selected_step)
         self._sync_step_editor_state()
+        self._sync_enabled_label()
+
+    def _toggle_modifier(self, modifier: str) -> None:
+        var = self.modifier_vars.get(modifier)
+        if var is not None:
+            var.set(not bool(var.get()))
+
+    def _sync_modifier_button(self, modifier: str) -> None:
+        btn = self._modifier_buttons.get(modifier)
+        var = self.modifier_vars.get(modifier)
+        if btn is None or var is None:
+            return
+        active = bool(var.get())
+        try:
+            btn.configure(
+                text=f"● {modifier}" if active else f"○ {modifier}",
+                bg=ACCENT_SOFT if active else SURFACE,
+                fg=ACCENT_SOFT_TEXT if active else MUTED,
+                activebackground=SELECTION if active else SURFACE_ALT,
+                activeforeground=ACCENT_SOFT_TEXT if active else TEXT,
+                highlightbackground=ACCENT if active else BORDER,
+            )
+        except tk.TclError:
+            pass
+
+    def _sync_enabled_label(self, *_args: Any) -> None:
+        if self._enabled_state_label is None or "enabled" not in self.vars:
+            return
+        enabled = bool(self.vars["enabled"].get())
+        try:
+            self._enabled_state_label.configure(
+                text="已启用" if enabled else "未启用",
+                fg=GREEN if enabled else MUTED,
+            )
+        except tk.TclError:
+            pass
 
     def _toggle_advanced_settings(self) -> None:
         if self.advanced_button is None or self.window is None:
@@ -613,44 +816,55 @@ class MacroFeature:
         if self.advanced_window is not None:
             self._close_advanced_settings()
             return
+        dpi = self._dpi
         dialog = tk.Toplevel(self.window)
         self.advanced_window = dialog
         self._advanced_visible = True
-        self.advanced_button.configure(text="收起")
+        self.advanced_button.configure(text="收起间隔")
         dialog.title("宏高级设置")
         dialog.configure(bg=BG)
         dialog.resizable(False, False)
         dialog.transient(self.window)
-        dialog.geometry(f"360x155+{self.window.winfo_rootx() + 90}+{self.window.winfo_rooty() + 150}")
-        body = tk.Frame(dialog, bg=PANEL, padx=18, pady=16)
-        body.pack(fill="both", expand=True, padx=10, pady=10)
+        center_window_over(dialog, self.window, px(360, dpi), px(165, dpi))
+
+        body = tk.Frame(
+            dialog,
+            bg=SURFACE,
+            highlightthickness=1,
+            highlightbackground=BORDER,
+            padx=px(16, dpi),
+            pady=px(14, dpi),
+        )
+        body.pack(fill="both", expand=True, padx=px(10, dpi), pady=px(10, dpi))
         tk.Label(
             body,
             text="循环间隔",
-            bg=PANEL,
+            bg=SURFACE,
             fg=TEXT,
-            font=("Microsoft YaHei UI", 10, "bold"),
+            font=font_spec("section", dpi=dpi),
         ).grid(row=0, column=0, columnspan=3, sticky="w")
         tk.Label(
             body,
             text="每轮间隔",
-            bg=PANEL,
+            bg=SURFACE,
             fg=MUTED,
-            font=("Microsoft YaHei UI", 9),
-        ).grid(row=1, column=0, sticky="w", pady=(12, 0))
+            font=font_spec("body", dpi=dpi),
+        ).grid(row=1, column=0, sticky="w", pady=(px(10, dpi), 0))
         self._entry(body, self.vars["repeat_delay_ms"], width=9).grid(
-            row=1, column=1, sticky="w", padx=(8, 5), pady=(12, 0)
+            row=1, column=1, sticky="w", padx=(px(8, dpi), px(5, dpi)), pady=(px(10, dpi), 0), ipady=px(2, dpi)
         )
-        tk.Label(body, text="ms", bg=PANEL, fg=MUTED).grid(
-            row=1, column=2, sticky="w", pady=(12, 0)
+        tk.Label(body, text="ms", bg=SURFACE, fg=MUTED, font=font_spec("caption", dpi=dpi)).grid(
+            row=1, column=2, sticky="w", pady=(px(10, dpi), 0)
         )
         tk.Label(
             body,
             text="仅循环模式使用；最长运行时间仍由主界面的秒数控制。",
-            bg=PANEL,
+            bg=SURFACE,
             fg=MUTED,
-            font=("Microsoft YaHei UI", 8),
-        ).grid(row=2, column=0, columnspan=3, sticky="w", pady=(10, 0))
+            wraplength=px(300, dpi),
+            justify="left",
+            font=font_spec("caption", dpi=dpi),
+        ).grid(row=2, column=0, columnspan=3, sticky="w", pady=(px(10, dpi), 0))
         dialog.protocol("WM_DELETE_WINDOW", self._close_advanced_settings)
         dialog.lift()
 
@@ -660,7 +874,7 @@ class MacroFeature:
         self._advanced_visible = False
         if self.advanced_button is not None:
             try:
-                self.advanced_button.configure(text="更多")
+                self.advanced_button.configure(text="循环间隔")
             except tk.TclError:
                 pass
         if dialog is not None:
@@ -669,33 +883,6 @@ class MacroFeature:
             except tk.TclError:
                 pass
 
-    def _button(
-        self,
-        parent: tk.Misc,
-        text: str,
-        command: Any,
-        *,
-        accent: bool = False,
-        danger: bool = False,
-        width: int = 10,
-    ) -> tk.Button:
-        return tk.Button(
-            parent,
-            text=text,
-            command=command,
-            bg=ACCENT_DARK if accent else CONTROL,
-            fg="#FFFAF5" if accent else BAD if danger else TEXT,
-            activebackground="#C86040" if accent else CONTROL_HOVER,
-            activeforeground="#FFFAF5" if accent else TEXT,
-            relief="flat",
-            bd=0,
-            padx=8,
-            pady=6,
-            width=width,
-            cursor="hand2",
-            font=("Microsoft YaHei UI", 8, "bold"),
-        )
-
     def _entry(
         self, parent: tk.Misc, variable: tk.Variable, *, width: int = 20
     ) -> tk.Entry:
@@ -703,16 +890,17 @@ class MacroFeature:
             parent,
             textvariable=variable,
             width=width,
-            bg=CONTROL,
+            bg=SURFACE,
             fg=TEXT,
             insertbackground=TEXT,
-            selectbackground="#E4D6C4",
+            selectbackground=SELECTION,
+            selectforeground=TEXT,
             relief="flat",
             bd=0,
             highlightthickness=1,
-            highlightbackground=OUTLINE,
+            highlightbackground=BORDER_STRONG,
             highlightcolor=ACCENT,
-            font=("Microsoft YaHei UI", 9),
+            font=font_spec("body", dpi=self._dpi),
         )
 
     def _key_picker(
@@ -724,17 +912,20 @@ class MacroFeature:
         values: tuple[str, ...],
         width: int,
     ) -> tk.Frame:
-        host = tk.Frame(parent, bg=CONTROL if parent.cget("bg") == CONTROL else PANEL)
+        dpi = self._dpi
+        bg = str(parent.cget("bg"))
+        host = tk.Frame(parent, bg=bg)
         combo = self._combo(host, variable, values, width=width)
         combo.pack(side="left", fill="x", expand=True)
-        button = self._button(
+        button = ActionButton(
             host,
             "录入",
             lambda selected=target: self._toggle_key_capture(selected),
-            width=5,
+            variant="soft",
+            compact=True,
+            dpi=dpi,
         )
-        button.configure(bg=CAPTURE_CONTROL, activebackground=CAPTURE_HOVER)
-        button.pack(side="left", padx=(5, 0))
+        button.pack(side="left", padx=(px(5, dpi), 0))
         button.bind(
             "<KeyPress>",
             lambda event, selected=target: self._capture_keypress(selected, event),
@@ -760,12 +951,9 @@ class MacroFeature:
         self.controller.stop_all("capture_key")
         self._capture_target = target
         self._capture_release_key = None
-        button.configure(
-            text="等待…",
-            bg="#DDE8E2",
-            activebackground="#D3E1DA",
-            fg=GOOD,
-        )
+        if isinstance(button, ActionButton):
+            button.set_variant("ok")
+        button.configure(text="等待…")
         button.focus_set()
         self._set_runtime("● 正在录入按键", PAUSED)
         self._set_status(
@@ -810,12 +998,9 @@ class MacroFeature:
         button = self._capture_buttons.get(active)
         if button is not None:
             try:
-                button.configure(
-                    text="录入",
-                    bg=CAPTURE_CONTROL,
-                    activebackground=CAPTURE_HOVER,
-                    fg=TEXT,
-                )
+                if isinstance(button, ActionButton):
+                    button.set_variant("soft")
+                button.configure(text="录入")
             except tk.TclError:
                 pass
         self._capture_release_key = release_key
@@ -829,17 +1014,17 @@ class MacroFeature:
         style = ttk.Style(parent)
         style.configure(
             "Macro.TCombobox",
-            fieldbackground=CONTROL,
-            background=CONTROL,
+            fieldbackground=SURFACE,
+            background=SURFACE_ALT,
             foreground=TEXT,
             arrowcolor=TEXT,
-            bordercolor=OUTLINE,
+            bordercolor=BORDER_STRONG,
         )
         style.map(
             "Macro.TCombobox",
-            fieldbackground=[("readonly", CONTROL)],
+            fieldbackground=[("readonly", SURFACE)],
             foreground=[("readonly", TEXT)],
-            selectbackground=[("readonly", CONTROL)],
+            selectbackground=[("readonly", SURFACE)],
             selectforeground=[("readonly", TEXT)],
         )
         return ttk.Combobox(
@@ -849,7 +1034,7 @@ class MacroFeature:
             state="readonly",
             width=width,
             style="Macro.TCombobox",
-            font=("Microsoft YaHei UI", 9),
+            font=font_spec("body", dpi=self._dpi),
         )
 
     def _tick(self) -> None:
@@ -866,9 +1051,11 @@ class MacroFeature:
         self._emergency_down = emergency
 
         enabled = tuple(profile for profile in self.profiles if profile.enabled)
+        # H-05 fix: exact modifier set equality prevents Ctrl+F5 from firing bare F5
         chord_states = {
-            profile.id: _is_key_down(profile.trigger.key)
-            and all(_is_key_down(modifier) for modifier in profile.trigger.modifiers)
+            profile.id: trigger_chord_matches(
+                profile.trigger.key, profile.trigger.modifiers
+            )
             for profile in enabled
         }
         captured_key_down = bool(
@@ -916,11 +1103,24 @@ class MacroFeature:
         self._set_runtime(text, color)
 
     def _set_runtime(self, text: str, color: str) -> None:
-        if self.runtime_label is not None:
-            try:
+        if self.runtime_label is None:
+            return
+        try:
+            if isinstance(self.runtime_label, StatusPill):
+                kind = (
+                    "error"
+                    if color == BAD
+                    else "warn"
+                    if color == PAUSED
+                    else "ok"
+                    if color == GOOD
+                    else "neutral"
+                )
+                self.runtime_label.set_status(text, kind)
+            else:
                 self.runtime_label.configure(text=text, fg=color)
-            except tk.TclError:
-                pass
+        except tk.TclError:
+            pass
 
     def _mark_dirty(self, *_args: Any) -> None:
         if self._loading_form:
@@ -1036,6 +1236,7 @@ class MacroFeature:
         self._loading_form = False
         self._dirty = False
         self._step_draft_dirty = False
+        self._sync_enabled_label()
         self._set_status("已载入；修改后点击“保存当前宏”才会生效。", error=False)
 
     def _clear_form(self) -> None:
@@ -1049,12 +1250,15 @@ class MacroFeature:
         self.vars["mode"].set(MODE_LABELS["once"])
         self.vars["max_runtime_seconds"].set("60")
         self.vars["repeat_delay_ms"].set("80")
+        for variable in self.modifier_vars.values():
+            variable.set(False)
         self._editing_steps = []
         self._loaded_step_index = None
         self._refresh_steps()
         self._loading_form = False
         self._dirty = False
         self._step_draft_dirty = False
+        self._sync_enabled_label()
 
     def _new_profile(self, mode: str) -> None:
         if self.errors:
@@ -1086,6 +1290,7 @@ class MacroFeature:
         self.errors = []
         self.controller.stop_all("config_changed")
         self._refresh_profile_list(select=len(self.profiles) - 1)
+        self._notify_profiles_changed()
 
     def _delete_selected(self) -> None:
         if self.errors:
@@ -1111,6 +1316,7 @@ class MacroFeature:
         self.controller.stop_all("config_changed")
         next_index = min(self._selected_index, len(remaining) - 1) if remaining else None
         self._refresh_profile_list(select=next_index)
+        self._notify_profiles_changed()
 
     def _save_selected(self) -> None:
         if self.errors:
@@ -1164,6 +1370,7 @@ class MacroFeature:
         self._step_draft_dirty = False
         self._refresh_profile_list(select=self._selected_index)
         self._set_status("已保存；启用的宏将在游戏前台生效。", error=False)
+        self._notify_profiles_changed()
 
     def _step_from_editor(self) -> dict[str, Any]:
         action = ACTION_IDS[str(self.vars["step_action"].get())]
@@ -1313,6 +1520,9 @@ class MacroFeature:
         self.step_tree = None
         self.advanced_window = None
         self.advanced_button = None
+        self._enabled_switch = None
+        self._enabled_state_label = None
+        self._modifier_buttons.clear()
         self.step_key_label = None
         self.step_ms_label = None
         self.step_ms_entry = None

@@ -304,9 +304,9 @@ class KeyViewTests(unittest.TestCase):
             "verify_packaged_runtime.py --package $packageRoot",
             build_source,
         )
-        self.assertIn('"失落城堡2工具箱1.9.1-诊断候选-r$CandidateRevision"', build_source)
+        self.assertIn('"失落城堡2工具箱2.0.0-诊断候选-r$CandidateRevision"', build_source)
         self.assertIn("[int]$CandidateRevision = 1", build_source)
-        self.assertIn("失落城堡2工具箱1.9.1-实时数值监测+一键MOD安装", build_source)
+        self.assertIn("失落城堡2工具箱2.0.0-实时数值监测+一键MOD安装", build_source)
 
     def test_app_window_uses_the_packaged_toolbox_icon(self) -> None:
         root = mock.Mock()
@@ -318,7 +318,7 @@ class KeyViewTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn(
-            '--add-data "$(Join-Path $projectRoot \'assets\\keyview.ico\');assets"',
+            "'--add-data', \"$(Join-Path $projectRoot 'assets\\keyview.ico');assets\"",
             build_source,
         )
 
@@ -981,6 +981,218 @@ class KeyViewTests(unittest.TestCase):
         with mock.patch.object(keyview, "steam_install_location", return_value=None):
             result = keyview.resolve_game_exe(missing)
         self.assertIsNone(result)
+
+    def test_app_version_is_2_0_0_and_corrupt_settings_quarantined_and_sanitized(self) -> None:
+        self.assertEqual(keyview.APP_VERSION, "2.0.0")
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            corrupt_path = root / "settings.json"
+            corrupt_path.write_text("{broken json", encoding="utf-8")
+            loaded = keyview.load_settings(corrupt_path)
+            self.assertEqual(loaded["selected_keys"], list(keyview.LOST_CASTLE_KEYS))
+            self.assertEqual(loaded["y"], 90)
+            self.assertEqual(len(list(root.glob("settings.json.corrupt.*.bak"))), 1)
+
+            # UTF-8 BOM + hostile field types must never crash startup
+            hostile = root / "hostile.json"
+            hostile.write_bytes(
+                b"\xef\xbb\xbf"
+                + json.dumps(
+                    {
+                        "x": "bad",
+                        "y": None,
+                        "selected_keys": None,
+                        "game_path": 123,
+                        "always_on_top": "yes",
+                        "background_opacity": True,
+                    }
+                ).encode("utf-8")
+            )
+            cleaned = keyview.load_settings(hostile)
+            self.assertIsNone(cleaned["x"])
+            self.assertEqual(cleaned["y"], 90)
+            self.assertEqual(cleaned["selected_keys"], list(keyview.LOST_CASTLE_KEYS))
+            self.assertEqual(cleaned["game_path"], str(keyview.DEFAULT_GAME_EXE))
+            self.assertEqual(cleaned["background_opacity"], 0.88)
+            with mock.patch.object(keyview, "steam_install_location", return_value=None):
+                self.assertIsNone(keyview.resolve_game_exe(123))  # type: ignore[arg-type]
+
+    def test_steam_libraryfolders_vdf_discovery_and_custom_exe_launch(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            steam_root = root / "Steam"
+            (steam_root / "steamapps").mkdir(parents=True)
+            other_lib = root / "GameDrive" / "SteamLibrary"
+            game_dir = other_lib / "steamapps" / "common" / "Lost Castle 2"
+            game_dir.mkdir(parents=True)
+            game_exe = game_dir / "LostCastle2.exe"
+            game_exe.write_bytes(b"game")
+            (other_lib / "steamapps" / f"appmanifest_{keyview.STEAM_APP_ID}.acf").write_text(
+                '"AppState"\n{\n\t"installdir"\t\t"Lost Castle 2"\n}\n',
+                encoding="utf-8",
+            )
+            vdf = steam_root / "steamapps" / "libraryfolders.vdf"
+            escaped = str(other_lib).replace("\\", "\\\\")
+            vdf.write_text(
+                f'"libraryfolders"\n{{\n\t"1"\n\t{{\n\t\t"path"\t\t"{escaped}"\n\t}}\n}}\n',
+                encoding="utf-8",
+            )
+            libs = keyview.parse_steam_library_folders(vdf)
+            self.assertEqual(libs, [other_lib])
+            found = keyview.steam_library_game_dirs(steam_root)
+            self.assertEqual(found, [game_dir])
+
+            # Custom non-Steam path launches directly via Popen instead of steam://
+            custom_dir = root / "CustomLC2"
+            custom_dir.mkdir()
+            custom_exe = custom_dir / "LostCastle2.exe"
+            custom_exe.write_bytes(b"custom")
+            app = keyview.KeyViewApp.__new__(keyview.KeyViewApp)
+            app.game_process_id = None
+            app.before_game_launch = None
+            app.settings = {"game_path": str(custom_exe)}
+            app.canvas = mock.Mock()
+            app.running_text = 1
+            with mock.patch.object(keyview, "steam_install_location", return_value=game_dir), mock.patch.object(
+                keyview, "steam_library_game_dirs", return_value=[game_dir]
+            ), mock.patch.object(keyview.os, "startfile") as startfile, mock.patch.object(
+                keyview.subprocess, "Popen"
+            ) as popen:
+                keyview.KeyViewApp.launch_game(app)
+            startfile.assert_not_called()
+            popen.assert_called_once_with([str(custom_exe.resolve())], cwd=str(custom_dir.resolve()))
+
+    def test_hidden_overlay_blocks_bare_f8_to_f11_while_allowing_chord_and_visible_polling(self) -> None:
+        self.assertFalse(keyview.should_poll_overlay_hotkey("F8", overlay_visible=False, hotkey_spec="F8"))
+        self.assertFalse(keyview.should_poll_overlay_hotkey("F10", overlay_visible=False, hotkey_spec="F10"))
+        self.assertTrue(keyview.should_poll_overlay_hotkey("F8", overlay_visible=False, hotkey_spec="Ctrl+Alt+F8"))
+        self.assertTrue(keyview.should_poll_overlay_hotkey("F10", overlay_visible=True, hotkey_spec="F10"))
+
+        app = keyview.KeyViewApp.__new__(keyview.KeyViewApp)
+        app.visible = False
+        app.settings = {"overlay_hotkeys": {"F8": "F8", "F9": "F9", "F10": "F10", "F11": "F11"}}
+        app.hotkey_state = {"F8": False, "F9": False, "F10": False, "F11": False}
+        app.toggle_visible = mock.Mock()
+        app.toggle_click_through = mock.Mock()
+        app.open_settings = mock.Mock()
+        app.toggle_clean_mode = mock.Mock()
+
+        # Pressing bare F10 while overlay is hidden MUST NOT pop up KeyView settings!
+        with mock.patch.object(keyview, "is_key_down", side_effect=lambda vk: vk == 0x79):
+            app._poll_overlay_hotkeys()
+        app.open_settings.assert_not_called()
+
+        # Pressing bare F10 while overlay is visible opens settings
+        app.visible = True
+        with mock.patch.object(keyview, "is_key_down", side_effect=lambda vk: vk == 0x79):
+            app._poll_overlay_hotkeys()
+        app.open_settings.assert_called_once()
+
+    def test_xinput_falls_back_to_slots_1_through_3(self) -> None:
+        class SlotTwoXInput:
+            @staticmethod
+            def XInputGetState(index: int, pointer: object) -> int:
+                if index != 2:
+                    return 1167  # ERROR_DEVICE_NOT_CONNECTED
+                state = pointer._obj
+                state.gamepad.buttons = keyview.XINPUT_BUTTONS["PAD_X"]
+                return 0
+
+        with mock.patch.object(keyview, "XINPUT", SlotTwoXInput()):
+            connected, active = keyview.read_gamepad_state()
+        self.assertTrue(connected)
+        self.assertTrue(active["PAD_X"])
+        self.assertFalse(active["PAD_A"])
+
+    def test_ensure_runtime_asks_confirmation_before_replacing_existing_bepinex(self) -> None:
+        root = mock.Mock()
+        runtime = mock.Mock()
+        runtime.status.return_value = mock.Mock(ready=False, state="conflict", detail="old bepinex")
+        runtime.needs_framework_update.return_value = True
+        exporter = mock.Mock()
+
+        with mock.patch.object(keyview.messagebox, "askyesno", return_value=False) as ask:
+            ok = keyview.ensure_runtime_for_action(root, runtime, exporter)
+        self.assertFalse(ok)
+        ask.assert_called_once()
+        runtime.install.assert_not_called()
+
+    def test_single_instance_focuses_existing_window_and_crash_log_writes_cleanly(self) -> None:
+        with mock.patch.object(keyview.kernel32, "CreateMutexW", return_value=77), mock.patch.object(
+            keyview.ctypes, "get_last_error", return_value=183
+        ), mock.patch.object(
+            keyview, "_focus_existing_toolbox_window", return_value=True
+        ) as focus, mock.patch.object(
+            keyview.user32, "MessageBoxW"
+        ) as msgbox, mock.patch.object(
+            keyview.kernel32, "CloseHandle"
+        ) as close_handle:
+            self.assertIsNone(keyview.ensure_single_instance())
+        focus.assert_called_once()
+        msgbox.assert_not_called()
+        close_handle.assert_called_once_with(77)
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            log_path = keyview._write_startup_crash_log(RuntimeError("boom"), "Traceback...", Path(temp_dir))
+            self.assertIsNotNone(log_path)
+            assert log_path is not None
+            text = log_path.read_text(encoding="utf-8")
+            self.assertIn("2.0.0", text)
+            self.assertIn("RuntimeError: boom", text)
+
+    def test_p2_3_load_settings_handles_non_finite_json_floats_without_overflow(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings_path = Path(temp_dir) / "settings.json"
+            settings_path.write_text(
+                '{"toolbox_width": 1e999, "toolbox_height": -1e999, "toolbox_ui_scale": 1e999, "x": 1e999, "y": -1e999, "ui_scale": 1e999}',
+                encoding="utf-8",
+            )
+            loaded = keyview.load_settings(settings_path)
+            self.assertEqual(loaded["toolbox_width"], keyview.DEFAULT_TOOLBOX_WIDTH)
+            self.assertEqual(loaded["toolbox_height"], keyview.DEFAULT_TOOLBOX_HEIGHT)
+            self.assertEqual(loaded["toolbox_ui_scale"], keyview.DEFAULT_TOOLBOX_UI_SCALE)
+            self.assertIsNone(loaded["x"])
+            self.assertEqual(loaded["y"], 90)
+            self.assertEqual(loaded["ui_scale"], 1.0)
+
+    def test_p2_4_settings_dialog_drag_uses_native_absolute_move_for_negative_coords(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            missing_settings = Path(temp_dir) / "settings.json"
+            root = keyview.tk.Tk()
+            root.withdraw()
+            app = None
+            try:
+                with mock.patch.object(keyview, "CONFIG_FILE", missing_settings), mock.patch.object(
+                    keyview, "LEGACY_CONFIG_FILE", Path(temp_dir) / "legacy.json"
+                ):
+                    app = keyview.KeyViewApp(root, demo=True)
+                    app.open_settings()
+                    self.assertIsNotNone(app.settings_window)
+                    assert app.settings_window is not None
+                    shell = app.settings_window.winfo_children()[0]
+                    header = shell.winfo_children()[0]
+
+                    app.settings_window.update()
+                    with mock.patch.object(keyview, "move_tk_window_no_activate", return_value=True) as native_move:
+                        with mock.patch.object(app.settings_window, "winfo_x", return_value=-100), mock.patch.object(
+                            app.settings_window, "winfo_y", return_value=-40
+                        ), mock.patch.object(app.settings_window, "geometry") as tk_geom:
+                            header.event_generate("<ButtonPress-1>", x=150, y=50)
+                            header.event_generate("<B1-Motion>", x=10, y=10)
+                            app.settings_window.update()
+                    native_move.assert_called_with(app.settings_window, -240, -80)
+                    tk_geom.assert_not_called()
+                    app._close_settings()
+            finally:
+                if app is not None:
+                    try:
+                        app.shutdown()
+                    except Exception:
+                        pass
+                try:
+                    root.destroy()
+                except Exception:
+                    pass
 
 
 if __name__ == "__main__":

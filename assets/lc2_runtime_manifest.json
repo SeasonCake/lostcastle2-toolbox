@@ -1,27 +1,30 @@
 {
   "schema_version": 1,
-  "runtime_version": "BepInEx 6.0.0-be.785 + LC2CombatBridge 1.7.4 + LC2ToolboxFeatures 1.9.0",
+  "runtime_version": "BepInEx 6.0.0-be.791 + LC2CombatBridge 2.0.0 + LC2ToolboxFeatures 2.0.0",
+  "unity_version": "6000.3.23",
+  "unity_libs_seed": "BepInEx/unity-libs/6000.3.23.zip",
   "source_identity": {
     "kind": "validated_game_runtime",
+    "unity_version": "6000.3.23",
     "file_count": 307,
-    "uncompressed_bytes": 87570584,
-    "tree_sha256": "DCBBEB0FD7E1CAB24C0CEF77FA41417248FD19B2A28DE6A4671AEB6726F44CD6"
+    "uncompressed_bytes": 87599763,
+    "tree_sha256": "B03E39C6A17827E5F1F150B722A625A7FD3EDF70DC913CF241C2CE1D6BE8BD80"
   },
   "runtime_archive": {
     "filename": "bepinex-runtime.zip",
-    "size_bytes": 40402401,
-    "sha256": "0B617BC439F53E39680444F1EFD84C2B31A96D144D3267EE06EBEA05B59738A8"
+    "size_bytes": 40414657,
+    "sha256": "DC2761E8F5FF5AFA1580101F42146839C11765F0EE638E566BC4822C76EDE8C6"
   },
   "runtime_files": [
     {
       "path": ".doorstop_version",
       "size_bytes": 5,
-      "sha256": "75A2F501000D4FE28F74BC7EE66DAE5581959D28B6C44F0C1B0C05CD5BA261E6"
+      "sha256": "AAB86E1DB7618EE7D82B374862D73B7494E0267FA201410012A775DE66F5EABA"
     },
     {
       "path": "BepInEx/config/BepInEx.cfg",
-      "size_bytes": 7388,
-      "sha256": "2075F8713C9C3F70961FFFC58417224529D5A15FBB40C9DCB9A32704720718D3"
+      "size_bytes": 7424,
+      "sha256": "B17E8BB00BB8352841C3F3E49D8847CDC4130E2F2B0BFBA3DB4522ADDAFC1D9B"
     },
     {
       "path": "BepInEx/core/0Harmony.dll",
@@ -61,7 +64,7 @@
     {
       "path": "BepInEx/core/BepInEx.Core.dll",
       "size_bytes": 138240,
-      "sha256": "352AACC2D5356489A00891F76DB28B6463C81D25BCB02F90035171A669B7E35B"
+      "sha256": "A9C55B457259672EEFC34417E86E627BEAF90ACB11A8AE889191A7FF70F72143"
     },
     {
       "path": "BepInEx/core/BepInEx.Core.xml",
@@ -71,7 +74,7 @@
     {
       "path": "BepInEx/core/BepInEx.Preloader.Core.dll",
       "size_bytes": 52736,
-      "sha256": "EC168752C9A885D9FE035370AC2DBD8B52B91B24CB60FBC425CFCBEE5436DAE9"
+      "sha256": "6689E6396597789C8DB32CF5F625595C9390448E36F1C8607E3934930762D3A4"
     },
     {
       "path": "BepInEx/core/BepInEx.Preloader.Core.xml",
@@ -81,7 +84,7 @@
     {
       "path": "BepInEx/core/BepInEx.Unity.Common.dll",
       "size_bytes": 13824,
-      "sha256": "8A15FAF3191BA107D6A4AC7C61B89E2E030A23B9E74D74773F54572BAA3A39C7"
+      "sha256": "3A8383C8AE0D1FAE1A063B544BBDA86E68F71F83BEF8A06A255D998605C7F3CD"
     },
     {
       "path": "BepInEx/core/BepInEx.Unity.Common.xml",
@@ -90,8 +93,8 @@
     },
     {
       "path": "BepInEx/core/BepInEx.Unity.IL2CPP.dll",
-      "size_bytes": 101888,
-      "sha256": "62C8246A3076BFE459EC80C482381228D0EB1DDE3434FE97AE5255FEF406FE72"
+      "size_bytes": 102912,
+      "sha256": "2060949CA0DB6FDBF47F4A9C5D9AEB3535292EFA79C05C438661F406A40B30AC"
     },
     {
       "path": "BepInEx/core/BepInEx.Unity.IL2CPP.dll.config",
@@ -100,8 +103,8 @@
     },
     {
       "path": "BepInEx/core/BepInEx.Unity.IL2CPP.xml",
-      "size_bytes": 9308,
-      "sha256": "2604E65CC0501AD399FBC8DFDECC64743860A6BFC155E1A393156BC549BD1FC0"
+      "size_bytes": 9726,
+      "sha256": "9FF8FA972A053B2BE0C5B6C0A7DA9C2267D2DFB9656BE353C07355B07A26CCF1"
     },
     {
       "path": "BepInEx/core/Cpp2IL.Core.dll",
@@ -209,399 +212,399 @@
       "sha256": "F837036E0DB02D6F3DDE76DE573FD9A847A1175D61818607E40C46952F5C66C0"
     },
     {
-      "path": "BepInEx/unity-libs/6000.3.16.zip",
-      "size_bytes": 3039114,
-      "sha256": "011BBC8990DCAAABE2E8470E4D8D276029151E3E85F5CEEEE3847D936C6D3577"
+      "path": "BepInEx/unity-libs/6000.3.23.zip",
+      "size_bytes": 3044799,
+      "sha256": "7FD81244413F3B15281A30AD1E3C28F6EF1FB9C879581111A9E46BAE8A2F5CCF"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.AccessibilityModule.dll",
-      "size_bytes": 40960,
-      "sha256": "3984F3038791198838D43DE6ADDE6B8571A4F51F62D004D3E977C5D71465661E"
+      "size_bytes": 40448,
+      "sha256": "960EA0EB34A262199550CFA132C81A7529206666B86841ACF2A51F11F5E5DEBA"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.AdaptivePerformanceModule.dll",
-      "size_bytes": 114176,
-      "sha256": "6900E3331E5B4B31391B55AA020AAF98C6F8F7DEB7F1BCB4E415614231047627"
+      "size_bytes": 114688,
+      "sha256": "90E31F72A021A2B6417EC7FDF9B56A5E3BE39B8C0EC3FE15BE90AD799F560CCA"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.AIModule.dll",
       "size_bytes": 66560,
-      "sha256": "CE956F154FCB28463B101692139D57AD1EA07F7034C81436DC09625544108B54"
+      "sha256": "19EB267D2B471290793CEA2131335A6DE3FC0318FE8AD9971206544EF7F8BCB6"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.AndroidJNIModule.dll",
       "size_bytes": 110592,
-      "sha256": "10D4D6DB9A6099D2A418CAEEA36ADC65EA0D285E36FF3124C863D892CFAF1E52"
+      "sha256": "7A7AEA5DEC9AF6D205F961FA9528EC52759E31B2A3F06406F3900909F4464302"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.AnimationModule.dll",
       "size_bytes": 214528,
-      "sha256": "C5D266B4FD18095816E4961727779F5CAD367B078D1A526FD024A34CE31CE35A"
+      "sha256": "2207504BBAB05F4A21EC476B84F8FC8B636428C739CAFB45E80795EF355F4FA9"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.AssetBundleModule.dll",
       "size_bytes": 31232,
-      "sha256": "AB03F5EE1E067B05D5333779D50EE3015E4026F73156B47CD8370447AF270A8E"
+      "sha256": "0FA4AD0262C269905E6F8D4936125663B2CC87BAE273C435A93B52C4D3E1FCCB"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.AudioModule.dll",
       "size_bytes": 132096,
-      "sha256": "C5B78CCCDC86CA1BC35436F6DC9AD043C5CB509F8B6F84170E738CFA876D4614"
+      "sha256": "79B4694DAFDF9B2E3AAE2CAB00C8BB8300F888BD67FBFF6296F7E9C8DB466324"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.ClothModule.dll",
       "size_bytes": 25600,
-      "sha256": "14DA433DAB5D41B092333CED52EB07F0622B2D7C895162E9159B74EE30CDC696"
+      "sha256": "BDBF52DF453C5C386780BFEE9860F90E29436C51D13E66FE73259A8616353782"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.ClusterInputModule.dll",
-      "size_bytes": 16896,
-      "sha256": "C7938DE41C2B58D5A71D940773E2BD6B03EC427D0C9ED7428591BE799FFC7648"
+      "size_bytes": 17408,
+      "sha256": "3160CF4F91AD396DB80DB6495E01FE0029A6A32378BE17704E4189EE85921634"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.ClusterRendererModule.dll",
       "size_bytes": 15872,
-      "sha256": "FA82A82338AF646AE861860ADD0869BD318382D31BFE2A2C26F41FFB1AC5987E"
+      "sha256": "37B32814090026D4BE0EAE5044BC61229D80609FA513261EA16AC3024D7DC0E3"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.ContentLoadModule.dll",
-      "size_bytes": 21504,
-      "sha256": "0D944614BAC60C46A17002869FFCE198588BC689821F08FB4BCA3F5061813F59"
+      "size_bytes": 22016,
+      "sha256": "26740FC276FFC07C93BE10CBB14CB33A60407843883F412D4FDF4693EB6CAE1D"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.CoreModule.dll",
-      "size_bytes": 1971712,
-      "sha256": "6160F8E1262CCA485A1FFED00987B2F1E10DBCC198BC128A3045659FAC831425"
+      "size_bytes": 1973760,
+      "sha256": "9E0EAC8D20A9449E3854539102FD8C3B0EC90BAD15FF8987FC8763776B59F54E"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.CrashReportingModule.dll",
-      "size_bytes": 15360,
-      "sha256": "FBE256C3AAFB4A08EEBC81A68C92C5EFC166C9E5D29B37C17F131AB7B2CAE17B"
+      "size_bytes": 15872,
+      "sha256": "EB9C13D4BCAF8F4A578D6A5F4BA85CBB42046B6AAE05320E9A992885734DCC39"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.DirectorModule.dll",
       "size_bytes": 30720,
-      "sha256": "4946614E7B2C9E7B6DA6F4EA68F6CC561EDF86A47AD443E5AACBB202411E82F7"
+      "sha256": "61D4985D0CC5C2AB83EAB89536BAEE0380F460F1C43BB508A91BBD09C40DF535"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.dll",
       "size_bytes": 185344,
-      "sha256": "F78F151322B60E9446FA32BE8AE98837917530A8424D9FBBD077B8C36EF963D3"
+      "sha256": "CC02DA0BC780CF5013C00909262DB41AD4A21AAB7AF3FD6B774F4D35034AD9F6"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.DSPGraphModule.dll",
-      "size_bytes": 20480,
-      "sha256": "7ADFEA54551B785945EA98449C53060AD0A0B5978FC3F94ABAEB8E9D28245359"
+      "size_bytes": 20992,
+      "sha256": "EEEDA5F03A8B50A85A3251B927066C1C226CFF3A6CEB367E9FB4E006C92ECB88"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.GameCenterModule.dll",
-      "size_bytes": 34816,
-      "sha256": "3335A010D91FCA05A504BB391CAE7933E9A4B936E54C49BA327106BA4A327938"
+      "size_bytes": 35328,
+      "sha256": "B4053C36E93EC3080960F2437CAB5C009B6803AF3FBBB3EEE85331616546741F"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.GIModule.dll",
-      "size_bytes": 13312,
-      "sha256": "AFEA011E8852C3E7C26B0E25EE6AD17BF3460C1D6EB8E035EA3CB0973AA53D33"
+      "size_bytes": 13824,
+      "sha256": "31F81AF8F3C27A1D7A184D9AF2E6C017D51DA3B86632AB1DE06552935ED927C2"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.GraphicsStateCollectionSerializerModule.dll",
       "size_bytes": 3584,
-      "sha256": "2B7E57DD37A3BB3E5C69C3B8AFF794FDF958BBCE32E05C6BC2B5CD3ACDA101F8"
+      "sha256": "FBE8209E3BAFC39EDA37B71B27637998151F7B6AE5578E2A8CCE72F8378A636F"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.GridModule.dll",
-      "size_bytes": 19456,
-      "sha256": "AC4004F57CBABA849FBD0176BB585F6411F2386ADB318459A5731F3D7B237D19"
+      "size_bytes": 19968,
+      "sha256": "7E773CD593077538C62E0C2D923B469788247C46502F0589708D132EB772BAE3"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.HierarchyCoreModule.dll",
       "size_bytes": 98816,
-      "sha256": "C161AA74C04FBC8AD1F30F3B286F31FD5BF83562C4C5B250818F4B35054B66A7"
+      "sha256": "180B9944895D4B07913159323F93A6F35C628A2EDCADF7C87676D28052F20C57"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.HierarchyModule.dll",
       "size_bytes": 91648,
-      "sha256": "C60329D1FFA3542E6D3A0D28ACC3BFDF945410C66CF01E370BF0636A54D03A93"
+      "sha256": "B25A6AB4CBB6A12BD1461E71E26574CBA8C473DC8C5CBDE4BDC7A7C113820D7A"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.HotReloadModule.dll",
-      "size_bytes": 13312,
-      "sha256": "522F15D1D777DA5C71DA826469A24730330FAA71B34C3ADBFFF542107799DF74"
+      "size_bytes": 13824,
+      "sha256": "B38317289045AAD97587C525C95A693E44D4ABDDE7C9AE9B668F44BD59FB0C7B"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.IdentifiersModule.dll",
-      "size_bytes": 4096,
-      "sha256": "436C44478D9E1B232870CDD0A226E8DCE2F383683CCDEC65F814344D9C25CB49"
+      "size_bytes": 6144,
+      "sha256": "0D329A6103E64B70F52E983924953ADEDB7A1DD94A6F99B9FBE0F0662F077708"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.ImageConversionModule.dll",
       "size_bytes": 20480,
-      "sha256": "2827FD3E8F1B7D9FAB55860014C48DDA6D707274F8C0CD0299F559D615742BF8"
+      "sha256": "EB1EE72949E0258FE6A648E3B10A5A46BD7654D46CA734EE7DD1FE193486C2B0"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.IMGUIModule.dll",
-      "size_bytes": 203264,
-      "sha256": "9CBC95A92D8F7B54C8B4B0FE043F500159409AB1E84231EE898FCA9B83A2E5F3"
+      "size_bytes": 203776,
+      "sha256": "A76C5DEDB3E790A47ACCE719D5F95589F14EB18C4F51738B36E2002E681FD4FE"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.InputForUIModule.dll",
       "size_bytes": 47104,
-      "sha256": "E85B8084AE62AE7EE30863D79F5E893EB6C07A586FBB49DEB341128FA330E9AE"
+      "sha256": "8C690B29645536E63179D1BA6661A837B3C3033F75BC611156F7810B63F62085"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.InputLegacyModule.dll",
-      "size_bytes": 34816,
-      "sha256": "4093B1E4E420F5A099DFF0DB2183D018012C4AD5AEABCC244377FF7B9DAEB53D"
+      "size_bytes": 35328,
+      "sha256": "D23ABE5F1F218441799E973B2F6546EEAFEECD61DBA1898F12127D66FEF1AE43"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.InputModule.dll",
       "size_bytes": 17408,
-      "sha256": "15F02DB9003BAEE5D75A98F6EAE4490AB3300C5841AB4FB05A7A32A8453E358A"
+      "sha256": "FA9A96C8F31416156366E26B138E0A8A7279F31FACB9F5A40BFA39EA91D7EDE4"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.JSONSerializeModule.dll",
       "size_bytes": 16384,
-      "sha256": "3E737231E8D9AE0E5ECD66284655446CDBEB085B33B3D99496AB78B2D37FBAC8"
+      "sha256": "DFF5D94FCD2C96D9A58BF243F1E50771BD3B7BFEB8E17AA660B247B38799596A"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.LocalizationModule.dll",
-      "size_bytes": 15872,
-      "sha256": "900371C194F3C427E0B5AC48F2DE1149C7A68896D26BBE254D24DFC4688FAA2C"
+      "size_bytes": 16384,
+      "sha256": "1B0ABA46C61AFCFD742E39219B61D69B0F1349A79CDBE5298CA9E560993C9FB2"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.MarshallingModule.dll",
-      "size_bytes": 72704,
-      "sha256": "BCCC52A82EC4608843E6D7F6F805FDF5B894595B3D14B44DA6FAB02A89340D2D"
+      "size_bytes": 73216,
+      "sha256": "036D9B37EBC1650C635FE9846F3DF4A80CCE0AFBD1DD24222B9B51CFE7784A2D"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.MultiplayerModule.dll",
       "size_bytes": 7168,
-      "sha256": "1D2E0699E5CE7B1679B5D595EAAD9A4AF008B94FC610838DFD6D3132F6D3D061"
+      "sha256": "1E3D5F757A8CAFBBD516DB330ABB650F10B59D716AA585B623F043D0B0241A0E"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.ParticleSystemModule.dll",
       "size_bytes": 160768,
-      "sha256": "982495BE152045DD875202BA3FD315DEE891BA5D170E4BD211EA82C66BD93C45"
+      "sha256": "6EB4A0F1CCEDD078951AEE158A1A984F84643F331EC67F24CD5805BFFF96EEFE"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.PerformanceReportingModule.dll",
       "size_bytes": 14336,
-      "sha256": "7FE26D446B6BAE5465D46BB4D0D2589E56948BE071DA6C6649D14F2D40CEA67C"
+      "sha256": "B04F4BEF9B59DC87B4E28D854B9189FF60EB80D77B1D05BF4394BC7001BDBEEF"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.Physics2DModule.dll",
-      "size_bytes": 575488,
-      "sha256": "228BD7C0D1D08FF6DC087D005871E041DDDE35E0055A69B661408BA65DD7D9A8"
+      "size_bytes": 576000,
+      "sha256": "0D22B23C1C3883DF2252E6B5CDE421945662CA33D83DD975251117E8F4877097"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.PhysicsBackendPhysXModule.dll",
       "size_bytes": 3584,
-      "sha256": "F06160418A33C09A4DC78E5285CAE713F7F1A81CC3CC9CF9518617B4AFBE94EA"
+      "sha256": "86AF52EA31950DE6BF328BAAF4FF228C7C54D10B32F513A4861114C55E9EC544"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.PhysicsModule.dll",
-      "size_bytes": 172032,
-      "sha256": "3844FD88D9C0684DC9D662FDEB5AD98ACE6CBAB0DCF22080913678721B67A090"
+      "size_bytes": 173056,
+      "sha256": "A13D6B8DD10C427DF87D75C14FC9839E09ED5E4F70005F9E0A0D40C412D56B1E"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.PropertiesModule.dll",
-      "size_bytes": 122880,
-      "sha256": "2FFAFEAB6342BB42CD0EEADB552098C036DA2312983135EAF4D796B7DEFC6439"
+      "size_bytes": 123392,
+      "sha256": "2097722B092469E038F332C0DC4EE820555C9DC7995FEA721BAB5FC3FEF21713"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.RenderAs2DModule.dll",
       "size_bytes": 14848,
-      "sha256": "0EEDA8DC6318B71E454877E412013302C3A9E136E39ABC75A910A0FD835BD9A3"
+      "sha256": "5DF896A5DD9985F00CF89257DD68A12CD87F72F199ABB376D85AE3975C7957FA"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.RuntimeInitializeOnLoadManagerInitializerModule.dll",
       "size_bytes": 13824,
-      "sha256": "911DB85DF33176BF9344857CF43082FE2627431C97EF1DBD4166FFEAB0E93477"
+      "sha256": "62B4016A3DEBE04D35A889C0B92A273FBB0B42FD7682F6DB784983C2C11D41EA"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.ScreenCaptureModule.dll",
       "size_bytes": 15360,
-      "sha256": "37B771F1F4D4FE74E4EE5D9B50F44EC86B4F701F68CA5DE7E052C141325DF432"
+      "sha256": "3894EB38E830402280A8D37E0900F4757517433167391A5A45E04B073A2D6A6C"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.ShaderRuntimeModule.dll",
       "size_bytes": 14848,
-      "sha256": "CC9696325EE7F6A402A914651DD69F06E11FFBFDB21772F40455A9328E486EFE"
+      "sha256": "916F2D7A8BB7CC36D2A5464032A19846C360F2B57F5EAE6ABAEAAA0FF84B3DC9"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.ShaderVariantAnalyticsModule.dll",
-      "size_bytes": 13312,
-      "sha256": "6666CCCC716F9B4F017E4BC56BBE1FD2F87681DF43E184A69B241250B4E546F0"
+      "size_bytes": 13824,
+      "sha256": "160606DB170202EFC574F08AFC6131861AF8FF40BE74BFBAFEB2CDFF333D7DC7"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.SharedInternalsModule.dll",
       "size_bytes": 27136,
-      "sha256": "E2569B680C8DCBBB1175E8ACBA31DCB54BFACDA09B0F6D7B4E9B5DC5DBF31272"
+      "sha256": "68472A2DFC997715365FE5248CAA81E1329FA0F842DC55A66A4FC4DCDE720CF6"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.SpriteMaskModule.dll",
-      "size_bytes": 17408,
-      "sha256": "A3D988C6D6AFFFEC6FDA7DBAC2316B1A1440E01D11608A0F4E5F8113EEA02969"
+      "size_bytes": 17920,
+      "sha256": "F92945D028192A4271A281C5B5486A975D52C751944ED7E0168FD423FE04F285"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.SpriteShapeModule.dll",
       "size_bytes": 21504,
-      "sha256": "505EDF085CC4E3299DA52833642E37F6753E55324E3DF3BA62FC683C8E5BBAF6"
+      "sha256": "8B6F06331DB72F9AEF9E2C0872FA959CFEB21FFA72FEC955507E8901928845C7"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.StreamingModule.dll",
       "size_bytes": 14848,
-      "sha256": "16BD3A5D17C51D45E47978200C05A7C3DC01993A5786F0A040415FE1A5C738A8"
+      "sha256": "8C8236472F16F481E09266ED84C340E7CDD01C39A4D724E15CFD7B7DE3F152F0"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.SubstanceModule.dll",
       "size_bytes": 18432,
-      "sha256": "ACD8C0C2C8C7D5FC4DE8260B5C1DBC1D7D4938B51D8DA3DE0842BC118FAF3C91"
+      "sha256": "7DDCC2975BC5D615215A0DB520DF069938722905DAD2069C27DA85A0FF7D4E42"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.SubsystemsModule.dll",
-      "size_bytes": 30720,
-      "sha256": "3FBD9A5527C178F95F53E9C5172CB77943F6A530925833E73D70CBBDCFF0CEC3"
+      "size_bytes": 31232,
+      "sha256": "7E501642A6DE0E0EBCB03A3EEF93EE70338079F0B81A100E1C6825F709BD1312"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.TerrainModule.dll",
-      "size_bytes": 122368,
-      "sha256": "F1B7F4F74798E879EDBB57D108C790EFECE8DF50BF705A099AC046494E2B0FEB"
+      "size_bytes": 122880,
+      "sha256": "AB34A9035E0095382B7CDDD004C380DBD19109762E1C1E68C74C4AE611D7CDD9"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.TerrainPhysicsModule.dll",
       "size_bytes": 14848,
-      "sha256": "22B553765DDDD6C73C3355B8EACBA9486977C151B0C8F7FDBA0FEC01D08CF7F5"
+      "sha256": "5A509054E93EFDF6342ADC57A5B9B88636513818CC948A06B5C467B7B374B874"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.TextCoreFontEngineModule.dll",
       "size_bytes": 71168,
-      "sha256": "8AE1C27E9BEDD14625DD9AFA5F56D133F6CDF6998299C33366A12331C5077FB1"
+      "sha256": "2ED692927D5179563CDC37F8B171131129AFA1FB4339267ECD3E1A5A99879609"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.TextCoreTextEngineModule.dll",
-      "size_bytes": 323072,
-      "sha256": "3F3C0AFFDBF9A6D0C24A7458CC3B9D6E7D781EDD3C3E49FDE36942D275EF2E7D"
+      "size_bytes": 324096,
+      "sha256": "8F6D477F3D64346072B0E7188610AC2E886469BF93458F6B6C69D7E62D4B152A"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.TextRenderingModule.dll",
       "size_bytes": 28672,
-      "sha256": "65A6850B4028543138E7216FD2770B4A889EC2D472A87D189A63874947961A7F"
+      "sha256": "BF9218044A56BA7B1172DD3003EB8BE89FBE40511CC0767BF45CEB023BE88B31"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.TilemapModule.dll",
-      "size_bytes": 47616,
-      "sha256": "63AF6235C83E70E40D2073D7A6C43AF46A67BF01917DC8E037E91B6BB9763A92"
+      "size_bytes": 48128,
+      "sha256": "AB537B6C5DDC6E68E47EA46E6923BFCF7C3AF3B5391B5D394F9EE34B079C98BC"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.TLSModule.dll",
-      "size_bytes": 20992,
-      "sha256": "049B8C4688183F107BDFBCC36587BF94C375E4539A528A7CE60999130299920B"
+      "size_bytes": 21504,
+      "sha256": "6F1C09A3D7DC7FBC56F3858F08D8460322E69757EDC77AE1FE60E8CACE0D967C"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.UIElementsModule.dll",
-      "size_bytes": 2439680,
-      "sha256": "B5F0BED891194453480BDEB364FFC0419C810F3421B23A95358C3781BFF89EA9"
+      "size_bytes": 2441728,
+      "sha256": "E5BC04FD02E3E339A9C541C52387519ADD5578801F8E96AD6299654594F1C282"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.UIModule.dll",
-      "size_bytes": 38912,
-      "sha256": "CEE40FC59F0248BBC66E031855A3BB415863494F27BEDC047AB9DB78781F0638"
+      "size_bytes": 39424,
+      "sha256": "96745C6BE6D15528D12F897BC377B67871DB34F5D66E2B3B312D6B6D0F088961"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.UmbraModule.dll",
-      "size_bytes": 13312,
-      "sha256": "1F321F49BE308064AC28EFAB51562A672911D1ACA39EB960B44344F1DE5D2B31"
+      "size_bytes": 13824,
+      "sha256": "63F45BE569E588FD28C4669EF22C3097EA1D11B66B01CB3746AC6BFCC2AF70F6"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.UnityAnalyticsCommonModule.dll",
-      "size_bytes": 24576,
-      "sha256": "1A457145694B5170A89B78C088976986F2990619171B9B3448E830D7475949B1"
+      "size_bytes": 25088,
+      "sha256": "641FA26B748611F5B2BF89AE20CDAA1C973DFF0FB06EFA85EC2A2D38B7DDDD31"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.UnityAnalyticsModule.dll",
-      "size_bytes": 49664,
-      "sha256": "645638CD4487CDA0176AEF3F942A106AE18DA24AFAD67B56193B3173D47D15E8"
+      "size_bytes": 50176,
+      "sha256": "2F0AF624A58CF434D153A01EF53F07F0098EC9F8AF21AFE1DA4620BA3651F38C"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.UnityConnectModule.dll",
-      "size_bytes": 16384,
-      "sha256": "9E3E82A20852A16DDFC984F16261C94CB15C10153308F851F2E821E1AAFFA1A9"
+      "size_bytes": 16896,
+      "sha256": "DF37436621689326C7D1FB43EC310FA97109BBA7C3BB26A3BE2C919296281B08"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.UnityConsentModule.dll",
       "size_bytes": 5632,
-      "sha256": "F1453196FBBA9D0555FBF04CCD026CDD3801339522CD22760532B185A6865907"
+      "sha256": "FCB3889522C44DBF96D5E90E468EFED6ACE2D8E98448A147B2E3D0B56BFAA110"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.UnityCurlModule.dll",
       "size_bytes": 15360,
-      "sha256": "A3E486371751C265D509005BE6678B03F6CB4CE0CECF429B30231A45963D8F98"
+      "sha256": "030B35B2A92FC163FF9CF87378DDAB648A4CE695C7523F85CF2132A8D6595672"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.UnityWebRequestAssetBundleModule.dll",
       "size_bytes": 17920,
-      "sha256": "F60C80EC4023F33476E19A65A71CD7D2B5842752586C782E6902A5660B730DD1"
+      "sha256": "43E109A74DD1419474AA7792EAD19996D67C4E7F4509FCA2C885BAEB07ECBD56"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.UnityWebRequestAudioModule.dll",
       "size_bytes": 17408,
-      "sha256": "8BEC685940B5285F8BCA12344F740CD1AF2F51FF909C5F9EB2F8CA8B82D402BA"
+      "sha256": "C8DCB72DAC1190A12037327975908C060CAC2CB94733D195231356C2E9308FDB"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.UnityWebRequestModule.dll",
-      "size_bytes": 58880,
-      "sha256": "B5AE87924A82B9210B7B9E6051AFD085DAEE7FEB053A19A83AE95DC049F3C407"
+      "size_bytes": 59392,
+      "sha256": "D87905368E70ED5351294C9BA5FBA1D6E378BBD02C25FDD6DD6FA240CD3B01D8"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.UnityWebRequestTextureModule.dll",
       "size_bytes": 16896,
-      "sha256": "10E0B58BD0EBF65C1724B78529FF0D3823457C8A6F15357DCC5621327B04902A"
+      "sha256": "D35E9459CACC1F389D73FFA9D6AF949014BCD8D50E91EAF67C5E063E58085086"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.UnityWebRequestWWWModule.dll",
       "size_bytes": 25600,
-      "sha256": "2ECE0140AFF516CA699341EDE489B0FC052401B1C02869F599CB0DFDA8CAF37B"
+      "sha256": "E19E19915A00A4BB112A2A6878744DE9EEAE8B65C66CDA52CF33AC0A8BC374B2"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.VectorGraphicsModule.dll",
-      "size_bytes": 243200,
-      "sha256": "D560A09BC835A8312594993F1D9A7F36BB75969C5679706D73954824A6A66158"
+      "size_bytes": 242176,
+      "sha256": "8C8B81187982230B40EAD8D6084ABAFCE92DA55F9069EA93C0198361B56E272C"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.VehiclesModule.dll",
       "size_bytes": 20480,
-      "sha256": "64C2AE2B9EE517033AA52BF36FE5119C654BCA225AD29EFE3FFF5F15661B0A76"
+      "sha256": "6E8EF57C18054168B7B0D495059FAE34E8401C2A428EA769AAC7CAD411A5C48D"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.VFXModule.dll",
       "size_bytes": 67584,
-      "sha256": "EDCAF5A87B7998161BDDD81D20D8216CBB02377A200E5812F763B8BB57EA500B"
+      "sha256": "09BDE3E379BF1D78EC5DBD758D539AF1EB64C44BEBC8123A22501F94F95B9C5A"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.VideoModule.dll",
       "size_bytes": 38400,
-      "sha256": "C404687D9D4EFBF666035D7214EC233B57C4A770ECFF805E6BCC6BC8095020E9"
+      "sha256": "4B9127A746F02E403B6EA79972CFEA840C33EB4380AF95DCDF2101A21A83BECC"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.VirtualTexturingModule.dll",
       "size_bytes": 32256,
-      "sha256": "E47C9DDEE34C00AA49A8D31919BA785C962CD2EA0C1DAC0A9A57AD692AA6C6D2"
+      "sha256": "A481A81EFB5C6B2C315623B80E2A019B1BEB5A514A00A83F170E8C2FA108D3FD"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.VRModule.dll",
       "size_bytes": 20992,
-      "sha256": "502BE92ECC12213596E831EAF010FD3A622BE98413224B3CB0B3339B4230B61B"
+      "sha256": "A315FC6852BEA178C582B6C2302A4E1F80339A304B81B75CB3D35099A2FB8600"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.WindModule.dll",
-      "size_bytes": 15360,
-      "sha256": "D2F407235108B0D405C4D6117878991B4F55ECADE97604AB105C66F420453D39"
+      "size_bytes": 15872,
+      "sha256": "B4E2C01D4FE6D70F376D1D28164786BCBAEB90F70D80CC1D88A7C95BDE1CA3F5"
     },
     {
       "path": "BepInEx/unity-libs/UnityEngine.XRModule.dll",
-      "size_bytes": 77312,
-      "sha256": "3686AD6522AD6D10EC9DC6CADD5DC937A0F497F983192868292A078260FECB6E"
+      "size_bytes": 77824,
+      "sha256": "D948AF59E8221631561AE24D457F06B5CC69F178B8E400B7FA5541600557BBCE"
     },
     {
       "path": "doorstop_config.ini",
@@ -1545,8 +1548,8 @@
     },
     {
       "path": "winhttp.dll",
-      "size_bytes": 26112,
-      "sha256": "8C6CDBC38836DEE87E3368F5DE1994D7C0CCEBF29E4CE7ABA3C0981F9375412C"
+      "size_bytes": 26624,
+      "sha256": "0F39399EBA05DEA9419781187AE2A6B0555AFCDF1859F1319B6213BE7729013B"
     }
   ],
   "required_paths": [
@@ -1555,15 +1558,16 @@
     "winhttp.dll",
     "BepInEx/core/BepInEx.Core.dll",
     "BepInEx/core/BepInEx.Unity.IL2CPP.dll",
-    "BepInEx/unity-libs/6000.3.16.zip",
+    "BepInEx/unity-libs/6000.3.23.zip",
     "dotnet/coreclr.dll",
     "BepInEx/config/BepInEx.cfg"
   ],
   "bridge": {
     "filename": "LC2CombatBridge.dll",
     "target": "BepInEx/plugins/LC2CombatBridge/LC2CombatBridge.dll",
-    "size_bytes": 102400,
-    "sha256": "190B8B4A8C661C73A32ADF15DF56487E57473E591BFA25520D172A7E188E7DED"
+    "version": "2.0.0",
+    "size_bytes": 104448,
+    "sha256": "CD36897B2FA5EC7518AAD602B7BF5EDB9A406E7C4230FFC7381B9EA4FE5D6083"
   },
   "excluded_source_prefixes": [
     "BepInEx/plugins/",
@@ -1571,12 +1575,13 @@
     "BepInEx/interop/"
   ],
   "runtime_file_count": 307,
-  "runtime_uncompressed_bytes": 87570584,
+  "runtime_uncompressed_bytes": 87599763,
   "features": {
     "filename": "LC2ToolboxFeatures.dll",
     "target": "BepInEx/plugins/LC2ToolboxFeatures/LC2ToolboxFeatures.dll",
-    "size_bytes": 44032,
-    "sha256": "201F270836632D3AD0481CFCF62B5D2FF471BBA70C3D7736AAAFE786BE909473",
+    "version": "2.0.0",
+    "size_bytes": 80896,
+    "sha256": "137C49EC6D3CC761E031EFCE97050B2F694B88555CA0763F502022776FAD2B17",
     "team_enabled_default": false,
     "loadout_viewing_default": true,
     "gameplay_changes": "manual_camp_requests_only"

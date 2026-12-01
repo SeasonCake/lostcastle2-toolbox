@@ -49,7 +49,7 @@ class SourceRegistry:
 
     @classmethod
     def from_file(cls, path: Path) -> SourceRegistry:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
         if payload.get("schema_version") != 1:
             raise CombatEventError("Unsupported combat source registry version.")
         raw_entries = payload.get("entries")
@@ -106,7 +106,7 @@ class ScenarioRegistry:
 
     @classmethod
     def from_file(cls, path: Path) -> ScenarioRegistry:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
         if payload.get("schema_version") != 1:
             raise CombatEventError("Unsupported game location registry version.")
         raw_entries = payload.get("entries")
@@ -216,6 +216,11 @@ class PlayerTotals:
     official_damage: int | None = None
     official_boss_damage: int | None = None
     official_taken_damage: int | None = None
+    reset_live_damage_offset: int = 0
+    reset_live_boss_offset: int = 0
+    reset_official_damage_offset: int = 0
+    reset_official_boss_offset: int = 0
+    reset_official_taken_offset: int = 0
 
 
 @dataclass(frozen=True)
@@ -267,6 +272,11 @@ class CombatSnapshot:
     data_incomplete: bool = False
     data_gap_count: int = 0
     last_data_gap: str | None = None
+    display_scope: str = "total"
+    recent_10s_dps: float = 0.0
+    personal_recent_10s_dps: float = 0.0
+    boss_dps: float = 0.0
+    personal_boss_dps: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -296,6 +306,154 @@ class CombatAggregator:
         with self._lock:
             self._reset_locked(session_id)
 
+    def reset_run(self) -> CombatSnapshot:
+        """Zero out combat metrics (e.g., Training Room DPS test) while keeping session & sequence state."""
+        with self._lock:
+            saved_room = (
+                self.current_room_id,
+                self.current_stage_level,
+                self.current_scenario_id,
+                self.current_scenario_label,
+                self.current_room_index,
+                self.current_map_file_name,
+            )
+            saved_roster_seen = self._party_roster_seen
+            saved_taken_settlement = self.taken_settlement_damage
+            saved_players = [
+                (
+                    player_id,
+                    totals.player_slot,
+                    totals.is_local,
+                    totals.active,
+                    totals.damage_dealt,
+                    totals.boss_damage,
+                    totals.live_damage,
+                    totals.live_boss_damage,
+                    totals.live_observed_damage_anchor,
+                    totals.live_observed_boss_anchor,
+                    totals.last_live_damage,
+                    totals.last_live_boss_damage,
+                    totals.last_live_observed_damage_anchor,
+                    totals.last_live_observed_boss_anchor,
+                    totals.official_damage,
+                    totals.official_boss_damage,
+                    totals.official_taken_damage,
+                    totals.reset_live_damage_offset,
+                    totals.reset_live_boss_offset,
+                    totals.reset_official_damage_offset,
+                    totals.reset_official_boss_offset,
+                    totals.reset_official_taken_offset,
+                )
+                for player_id, totals in self._player_totals.items()
+                if totals.active or not saved_roster_seen
+            ]
+            self.data_gap_count = 0
+            self.last_data_gap = None
+            self._clear_session_metrics()
+            (
+                self.current_room_id,
+                self.current_stage_level,
+                self.current_scenario_id,
+                self.current_scenario_label,
+                self.current_room_index,
+                self.current_map_file_name,
+            ) = saved_room
+            self._party_roster_seen = saved_roster_seen
+            for (
+                player_id,
+                slot,
+                is_local,
+                active,
+                obs_dmg,
+                obs_boss,
+                live_dmg,
+                live_boss,
+                live_obs_dmg_anchor,
+                live_obs_boss_anchor,
+                last_live_dmg,
+                last_live_boss,
+                last_live_obs_dmg_anchor,
+                last_live_obs_boss_anchor,
+                off_dmg,
+                off_boss,
+                off_taken,
+                prev_live_off,
+                prev_live_boss_off,
+                prev_off_off,
+                prev_off_boss_off,
+                prev_off_taken_off,
+            ) in saved_players:
+                entry = self._player_totals[player_id]
+                entry.player_slot = slot
+                entry.is_local = is_local
+                entry.active = active
+                eff_live_dmg = live_dmg if live_dmg is not None else last_live_dmg
+                eff_live_dmg_anchor = (
+                    live_obs_dmg_anchor if live_dmg is not None else last_live_obs_dmg_anchor
+                )
+                eff_live_boss = live_boss if live_boss is not None else last_live_boss
+                eff_live_boss_anchor = (
+                    live_obs_boss_anchor if live_boss is not None else last_live_obs_boss_anchor
+                )
+                live_cur_dmg = (
+                    eff_live_dmg
+                    + max(0, obs_dmg - (eff_live_dmg_anchor if eff_live_dmg_anchor is not None else obs_dmg))
+                    if eff_live_dmg is not None
+                    else None
+                )
+                live_cur_boss = (
+                    eff_live_boss
+                    + max(0, obs_boss - (eff_live_boss_anchor if eff_live_boss_anchor is not None else obs_boss))
+                    if eff_live_boss is not None
+                    else None
+                )
+                # P1-7: Carry unified cumulative baselines across live->official transition.
+                if live_cur_dmg is not None and off_dmg is not None:
+                    new_live_off = prev_live_off + live_cur_dmg
+                    new_off_off = prev_off_off + off_dmg
+                elif live_cur_dmg is not None:
+                    new_live_off = prev_live_off + live_cur_dmg
+                    new_off_off = max(prev_off_off, new_live_off)
+                elif off_dmg is not None:
+                    new_off_off = prev_off_off + off_dmg
+                    new_live_off = max(prev_live_off, new_off_off)
+                else:
+                    new_live_off = prev_live_off + obs_dmg
+                    new_off_off = prev_off_off + obs_dmg
+
+                if live_cur_boss is not None and off_boss is not None:
+                    new_live_boss_off = prev_live_boss_off + live_cur_boss
+                    new_off_boss_off = prev_off_boss_off + off_boss
+                elif live_cur_boss is not None:
+                    new_live_boss_off = prev_live_boss_off + live_cur_boss
+                    new_off_boss_off = max(prev_off_boss_off, new_live_boss_off)
+                elif off_boss is not None:
+                    new_off_boss_off = prev_off_boss_off + off_boss
+                    new_live_boss_off = max(prev_live_boss_off, new_off_boss_off)
+                else:
+                    new_live_boss_off = prev_live_boss_off + obs_boss
+                    new_off_boss_off = prev_off_boss_off + obs_boss
+
+                if off_taken is not None:
+                    new_off_taken_off = prev_off_taken_off + off_taken
+                elif is_local:
+                    new_off_taken_off = prev_off_taken_off + saved_taken_settlement
+                else:
+                    new_off_taken_off = prev_off_taken_off
+
+                entry.reset_live_damage_offset = new_live_off
+                entry.reset_live_boss_offset = new_live_boss_off
+                entry.reset_official_damage_offset = new_off_off
+                entry.reset_official_boss_offset = new_off_boss_off
+                entry.reset_official_taken_offset = new_off_taken_off
+                if live_dmg is not None:
+                    entry.live_damage = 0
+                    entry.live_observed_damage_anchor = 0
+                if live_boss is not None:
+                    entry.live_boss_damage = 0
+                    entry.live_observed_boss_anchor = 0
+            return self._snapshot_locked(None)
+
     def _reset_locked(self, session_id: str | None) -> None:
         self.session_id = session_id
         self.data_gap_count = 0
@@ -322,12 +480,22 @@ class CombatAggregator:
         self._recent_damage: deque[tuple[int, int, str | None]] = deque()
         self._observed_dps_started_ms: int | None = None
         self._observed_player_dps_started_ms: dict[str, int] = {}
+        self._recent_boss_damage: deque[tuple[int, int, str | None]] = deque()
+        self._observed_boss_dps_started_ms: int | None = None
+        self._observed_player_boss_dps_started_ms: dict[str, int] = {}
         self._recent_live_damage: defaultdict[
             str, deque[tuple[int, int]]
         ] = defaultdict(deque)
         self._live_damage_baselines: dict[str, tuple[int, int]] = {}
         self._live_damage_ready: set[str] = set()
         self._live_dps_started_ms: dict[str, int] = {}
+        self._recent_live_boss_damage: defaultdict[
+            str, deque[tuple[int, int]]
+        ] = defaultdict(deque)
+        self._live_boss_damage_baselines: dict[str, tuple[int, int]] = {}
+        self._live_boss_damage_ready: set[str] = set()
+        self._live_boss_dps_started_ms: dict[str, int] = {}
+        self._room_changed_since_live_sync = False
         self._source_totals: defaultdict[str, SourceTotals] = defaultdict(SourceTotals)
         self._player_totals: defaultdict[str, PlayerTotals] = defaultdict(PlayerTotals)
         self._player_source_totals: defaultdict[
@@ -462,10 +630,14 @@ class CombatAggregator:
             if totals.is_local and totals.active
         }
         has_remote_player_history = any(
-            totals.active and not totals.is_local
+            not totals.is_local
             for totals in self._player_totals.values()
         )
         use_personal_scope = bool(local_player_ids) and has_remote_player_history
+        isolate_personal_metrics = (
+            has_remote_player_history
+            and (bool(local_player_ids) or self._party_roster_seen)
+        )
         rostered_by_slot: dict[int, PlayerTotals] = {}
         for totals in self._player_totals.values():
             if not totals.active or totals.player_slot is None:
@@ -493,16 +665,17 @@ class CombatAggregator:
                 )
             ):
                 rostered_by_slot[totals.player_slot] = totals
-        rostered_player_totals = list(rostered_by_slot.values())
-        rostered_player_ids = {
-            player_id
-            for player_id, totals in self._player_totals.items()
-            if (
-                totals.active
-                and totals.player_slot is not None
-                and rostered_by_slot.get(totals.player_slot) is totals
-            )
-        }
+        active_roster_pairs: list[tuple[str, PlayerTotals]] = []
+        for player_id, totals in self._player_totals.items():
+            if not totals.active:
+                continue
+            if totals.player_slot is not None:
+                if rostered_by_slot.get(totals.player_slot) is totals:
+                    active_roster_pairs.append((player_id, totals))
+            else:
+                active_roster_pairs.append((player_id, totals))
+        rostered_player_ids = {player_id for player_id, _totals in active_roster_pairs}
+        rostered_player_totals = [totals for _player_id, totals in active_roster_pairs]
         official_damage_complete = bool(
             self._party_roster_seen
             and rostered_player_totals
@@ -575,7 +748,7 @@ class CombatAggregator:
                 if official_damage_complete or live_damage_complete
                 else self.unattributed_damage
             )
-            if self._party_roster_seen and rostered_player_totals
+            if self._party_roster_seen
             else self.total_damage
         )
         display_boss_damage = (
@@ -585,7 +758,7 @@ class CombatAggregator:
                 if official_boss_damage_complete or live_boss_damage_complete
                 else self.unattributed_boss_damage
             )
-            if self._party_roster_seen and rostered_player_totals
+            if self._party_roster_seen
             else self.boss_damage
         )
         display_taken_damage = self.taken_settlement_damage
@@ -611,7 +784,7 @@ class CombatAggregator:
         )
         personal_damage = (
             sum(display_player_damage(self._player_totals[player_id]) for player_id in local_player_ids)
-            if use_personal_scope
+            if isolate_personal_metrics
             else display_total_damage
         )
         personal_boss_damage = (
@@ -619,7 +792,7 @@ class CombatAggregator:
                 display_player_boss_damage(self._player_totals[player_id])
                 for player_id in local_player_ids
             )
-            if use_personal_scope
+            if isolate_personal_metrics
             else display_boss_damage
         )
         personal_recent_damage = (
@@ -628,7 +801,7 @@ class CombatAggregator:
                 for _, value, owner_player_id in self._recent_damage
                 if owner_player_id in local_player_ids
             )
-            if use_personal_scope
+            if isolate_personal_metrics
             else recent_damage
         )
         personal_observed_started_ms = (
@@ -640,7 +813,7 @@ class CombatAggregator:
                 ),
                 default=None,
             )
-            if use_personal_scope
+            if isolate_personal_metrics
             else self._observed_dps_started_ms
         )
         observed_personal_recent_dps = self._damage_rate(
@@ -650,13 +823,61 @@ class CombatAggregator:
         )
         live_personal_recent_dps = (
             self._live_damage_rate(local_player_ids, now)
-            if use_personal_scope and live_damage_complete
-            else live_recent_dps if not use_personal_scope else None
+            if isolate_personal_metrics and live_damage_complete and local_player_ids
+            else live_recent_dps if not isolate_personal_metrics else None
         )
         personal_recent_dps = (
             live_personal_recent_dps
             if live_personal_recent_dps is not None
             else observed_personal_recent_dps
+        )
+        recent_boss_damage = sum(value for _, value, _owner in self._recent_boss_damage)
+        observed_boss_dps = self._damage_rate(
+            recent_boss_damage,
+            self._observed_boss_dps_started_ms,
+            now,
+        )
+        live_boss_dps = (
+            self._live_boss_damage_rate(rostered_player_ids, now)
+            if live_boss_damage_complete
+            else None
+        )
+        boss_dps = live_boss_dps if live_boss_dps is not None else observed_boss_dps
+        personal_recent_boss_damage = (
+            sum(
+                value
+                for _, value, owner_player_id in self._recent_boss_damage
+                if owner_player_id in local_player_ids
+            )
+            if isolate_personal_metrics
+            else recent_boss_damage
+        )
+        personal_observed_boss_started_ms = (
+            min(
+                (
+                    self._observed_player_boss_dps_started_ms[player_id]
+                    for player_id in local_player_ids
+                    if player_id in self._observed_player_boss_dps_started_ms
+                ),
+                default=None,
+            )
+            if isolate_personal_metrics
+            else self._observed_boss_dps_started_ms
+        )
+        observed_personal_boss_dps = self._damage_rate(
+            personal_recent_boss_damage,
+            personal_observed_boss_started_ms,
+            now,
+        )
+        live_personal_boss_dps = (
+            self._live_boss_damage_rate(local_player_ids, now)
+            if isolate_personal_metrics and live_boss_damage_complete and local_player_ids
+            else live_boss_dps if not isolate_personal_metrics else None
+        )
+        personal_boss_dps = (
+            live_personal_boss_dps
+            if live_personal_boss_dps is not None
+            else observed_personal_boss_dps
         )
 
         breakdown: dict[str, dict[str, Any]] = {}
@@ -669,38 +890,89 @@ class CombatAggregator:
                 **asdict(totals),
             }
 
+        remote_player_ids = (
+            {
+                player_id
+                for player_id in self._player_source_totals
+                if player_id not in local_player_ids
+            }
+            if isolate_personal_metrics
+            else set()
+        )
         personal_breakdown: dict[str, dict[str, Any]] = {}
-        for token, totals in sorted(self._source_totals.items()):
-            info = self.registry.resolve(None if token == "<none>" else token)
-            personal_damage_for_source = (
-                sum(
-                    self._player_source_totals[player_id][token].damage_dealt
-                    for player_id in local_player_ids
+        if not (isolate_personal_metrics and not local_player_ids):
+            for token, totals in sorted(self._source_totals.items()):
+                info = self.registry.resolve(None if token == "<none>" else token)
+                personal_damage_for_source = (
+                    sum(
+                        self._player_source_totals[player_id][token].damage_dealt
+                        for player_id in local_player_ids
+                    )
+                    if isolate_personal_metrics
+                    else totals.damage_dealt
                 )
-                if use_personal_scope
-                else totals.damage_dealt
-            )
-            personal_boss_for_source = (
-                sum(
-                    self._player_source_totals[player_id][token].boss_damage
-                    for player_id in local_player_ids
+                personal_boss_for_source = (
+                    sum(
+                        self._player_source_totals[player_id][token].boss_damage
+                        for player_id in local_player_ids
+                    )
+                    if isolate_personal_metrics
+                    else totals.boss_damage
                 )
-                if use_personal_scope
-                else totals.boss_damage
-            )
-            values = {
-                **asdict(totals),
-                "damage_dealt": personal_damage_for_source,
-                "boss_damage": personal_boss_for_source,
-            }
-            if not any(float(value) for value in values.values()):
-                continue
-            personal_breakdown[token] = {
-                "label": info.label,
-                "category": info.category,
-                "known": info.known,
-                **values,
-            }
+                if isolate_personal_metrics and remote_player_ids:
+                    remote_heal = sum(
+                        self._player_source_totals[pid][token].effective_healing
+                        for pid in remote_player_ids
+                    )
+                    remote_hp_loss = sum(
+                        self._player_source_totals[pid][token].hp_loss_other
+                        for pid in remote_player_ids
+                    )
+                    remote_mp_spent = sum(
+                        self._player_source_totals[pid][token].mp_spent
+                        for pid in remote_player_ids
+                    )
+                    remote_mp_gained = sum(
+                        self._player_source_totals[pid][token].mp_gained
+                        for pid in remote_player_ids
+                    )
+                    remote_blocked = sum(
+                        self._player_source_totals[pid][token].blocked_attempts
+                        for pid in remote_player_ids
+                    )
+                    remote_effects = sum(
+                        self._player_source_totals[pid][token].effect_event_count
+                        for pid in remote_player_ids
+                    )
+                    remote_triggers = sum(
+                        self._player_source_totals[pid][token].trigger_count
+                        for pid in remote_player_ids
+                    )
+                    values = {
+                        "damage_dealt": personal_damage_for_source,
+                        "boss_damage": personal_boss_for_source,
+                        "effective_healing": max(0.0, totals.effective_healing - remote_heal),
+                        "hp_loss_other": max(0.0, totals.hp_loss_other - remote_hp_loss),
+                        "mp_spent": max(0.0, totals.mp_spent - remote_mp_spent),
+                        "mp_gained": max(0.0, totals.mp_gained - remote_mp_gained),
+                        "blocked_attempts": max(0, totals.blocked_attempts - remote_blocked),
+                        "effect_event_count": max(0, totals.effect_event_count - remote_effects),
+                        "trigger_count": max(0, totals.trigger_count - remote_triggers),
+                    }
+                else:
+                    values = {
+                        **asdict(totals),
+                        "damage_dealt": personal_damage_for_source,
+                        "boss_damage": personal_boss_for_source,
+                    }
+                if not any(float(value) for value in values.values()):
+                    continue
+                personal_breakdown[token] = {
+                    "label": info.label,
+                    "category": info.category,
+                    "known": info.known,
+                    **values,
+                }
 
         player_breakdown: dict[str, dict[str, Any]] = {}
         ordered_players = sorted(
@@ -728,6 +1000,16 @@ class CombatAggregator:
                 label = f"{slot_label}（离队）" if slot_label else "离队成员"
             displayed_damage = display_player_damage(totals)
             displayed_boss_damage = display_player_boss_damage(totals)
+            is_in_active_total = (
+                (totals.active and player_id in rostered_player_ids)
+                if self._party_roster_seen
+                else True
+            )
+            damage_share = (
+                min(1.0, max(0.0, displayed_damage / display_total_damage))
+                if is_in_active_total and display_total_damage > 0
+                else 0.0
+            )
             player_breakdown[player_id] = {
                 "label": label,
                 "player_slot": totals.player_slot,
@@ -750,11 +1032,7 @@ class CombatAggregator:
                 "official_damage": totals.official_damage,
                 "official_boss_damage": totals.official_boss_damage,
                 "official_taken_damage": totals.official_taken_damage,
-                "damage_share": (
-                    displayed_damage / display_total_damage
-                    if display_total_damage > 0
-                    else 0.0
-                ),
+                "damage_share": damage_share,
             }
         detected_player_count = (
             sum(1 for totals in self._player_totals.values() if totals.active)
@@ -810,6 +1088,11 @@ class CombatAggregator:
             data_incomplete=self.data_gap_count > 0,
             data_gap_count=self.data_gap_count,
             last_data_gap=self.last_data_gap,
+            display_scope="personal" if use_personal_scope else "total",
+            recent_10s_dps=recent_dps,
+            personal_recent_10s_dps=personal_recent_dps,
+            boss_dps=boss_dps,
+            personal_boss_dps=personal_boss_dps,
         )
 
     def _validate_common(self, event: Mapping[str, Any]) -> None:
@@ -940,23 +1223,22 @@ class CombatAggregator:
                     self.unattributed_boss_damage += settlement
             if settlement > 0:
                 damage_time = int(event["monotonic_ms"])
+                owner_key = (
+                    owner_player_id
+                    if isinstance(owner_player_id, str) and owner_player_id
+                    else None
+                )
                 if self._observed_dps_started_ms is None:
                     self._observed_dps_started_ms = damage_time
-                if (
-                    isinstance(owner_player_id, str)
-                    and owner_player_id
-                    and owner_player_id not in self._observed_player_dps_started_ms
-                ):
-                    self._observed_player_dps_started_ms[owner_player_id] = damage_time
-                self._recent_damage.append(
-                    (
-                        damage_time,
-                        settlement,
-                        owner_player_id
-                        if isinstance(owner_player_id, str) and owner_player_id
-                        else None,
-                    )
-                )
+                if owner_key is not None and owner_key not in self._observed_player_dps_started_ms:
+                    self._observed_player_dps_started_ms[owner_key] = damage_time
+                self._recent_damage.append((damage_time, settlement, owner_key))
+                if event.get("is_boss") is True:
+                    if self._observed_boss_dps_started_ms is None:
+                        self._observed_boss_dps_started_ms = damage_time
+                    if owner_key is not None and owner_key not in self._observed_player_boss_dps_started_ms:
+                        self._observed_player_boss_dps_started_ms[owner_key] = damage_time
+                    self._recent_boss_damage.append((damage_time, settlement, owner_key))
         elif direction == "taken":
             self.taken_settlement_damage += settlement
             self.hp_damage_taken += applied
@@ -970,27 +1252,43 @@ class CombatAggregator:
         delta = float(event.get("effective_delta") or 0.0)
         source = self._source_key(event)
         totals = self._source_totals[source]
+        actor = event.get("owner_player_id") or event.get("player_id")
+        player_totals = (
+            self._player_source_totals[actor][source]
+            if isinstance(actor, str) and actor
+            else None
+        )
 
         if resource == "hp":
             if delta > 0:
                 self.effective_healing += delta
                 totals.effective_healing += delta
+                if player_totals is not None:
+                    player_totals.effective_healing += delta
             elif delta < 0:
                 loss = -delta
                 self.hp_loss_other += loss
                 totals.hp_loss_other += loss
+                if player_totals is not None:
+                    player_totals.hp_loss_other += loss
         elif resource == "mp":
             if delta > 0:
                 self.mp_gained += delta
                 totals.mp_gained += delta
+                if player_totals is not None:
+                    player_totals.mp_gained += delta
             elif delta < 0:
                 spent = -delta
                 self.mp_spent += spent
                 totals.mp_spent += spent
+                if player_totals is not None:
+                    player_totals.mp_spent += spent
 
         if event.get("blocked") is True:
             self.resource_blocked_attempts += 1
             totals.blocked_attempts += 1
+            if player_totals is not None:
+                player_totals.blocked_attempts += 1
         self.resource_overflow += float(event.get("overflow") or 0.0)
 
     def _ingest_effect(self, event: Mapping[str, Any]) -> None:
@@ -1002,6 +1300,9 @@ class CombatAggregator:
             {"source_token": event.get("source_token") or effect_token}
         )
         self._source_totals[source].effect_event_count += 1
+        actor = event.get("owner_player_id") or event.get("player_id")
+        if isinstance(actor, str) and actor:
+            self._player_source_totals[actor][source].effect_event_count += 1
         if (
             event.get("effect_kind") == "shield_charge"
             and delta < 0
@@ -1012,6 +1313,9 @@ class CombatAggregator:
     def _ingest_trigger(self, event: Mapping[str, Any]) -> None:
         source = self._source_key(event)
         self._source_totals[source].trigger_count += 1
+        actor = event.get("owner_player_id") or event.get("player_id")
+        if isinstance(actor, str) and actor:
+            self._player_source_totals[actor][source].trigger_count += 1
 
     def _ingest_checkpoint(self, event: Mapping[str, Any]) -> None:
         values = event.get("checkpoint_totals") or {}
@@ -1052,6 +1356,8 @@ class CombatAggregator:
             self._set_diagnostic_warning(detail)
         if status == "room_started":
             next_room_id = str(event["room_id"])
+            if next_room_id != self.current_room_id:
+                self._room_changed_since_live_sync = True
             if (
                 self.diagnostic_warning is not None
                 and self.current_room_id is not None
@@ -1072,39 +1378,42 @@ class CombatAggregator:
             self._party_roster_seen = True
             for totals in self._player_totals.values():
                 totals.active = False
-            live_snapshot_changed = any(
-                isinstance(member, Mapping)
-                and (
-                    (
-                        type(member.get("live_damage")) is int
-                        and self._player_totals[str(member["player_id"])].live_damage
-                        != member["live_damage"]
-                    )
-                    or (
-                        type(member.get("live_boss_damage")) is int
-                        and self._player_totals[
-                            str(member["player_id"])
-                        ].live_boss_damage
-                        != member["live_boss_damage"]
-                    )
-                )
-                for member in event["party_members"]
-            )
+            damage_changed_by_player: dict[str, bool] = {}
+            boss_changed_by_player: dict[str, bool] = {}
+            for member in event["party_members"]:
+                if not isinstance(member, Mapping):
+                    continue
+                pid = str(member["player_id"])
+                existing = self._player_totals[pid]
+                raw_live = member.get("live_damage")
+                if type(raw_live) is int:
+                    adjusted_live = max(0, raw_live - existing.reset_live_damage_offset)
+                    damage_changed_by_player[pid] = existing.live_damage != adjusted_live
+                raw_live_boss = member.get("live_boss_damage")
+                if type(raw_live_boss) is int:
+                    adjusted_live_boss = max(0, raw_live_boss - existing.reset_live_boss_offset)
+                    boss_changed_by_player[pid] = existing.live_boss_damage != adjusted_live_boss
+            any_damage_changed = any(damage_changed_by_player.values())
+            any_boss_changed = any(boss_changed_by_player.values())
+            room_boundary_damage_sync = self._room_changed_since_live_sync and any_damage_changed
+            room_boundary_boss_sync = self._room_changed_since_live_sync and any_boss_changed
             for member in event["party_members"]:
                 player_id = str(member["player_id"])
                 totals = self._player_totals[player_id]
                 totals.player_slot = member.get("player_slot")
                 totals.is_local = bool(member["is_local"])
                 totals.active = True
-                live_damage = member.get("live_damage")
-                if type(live_damage) is int:
+                raw_live_damage = member.get("live_damage")
+                if type(raw_live_damage) is int:
+                    live_damage = max(0, raw_live_damage - totals.reset_live_damage_offset)
                     self._record_live_damage_sample(
                         player_id,
                         int(event["monotonic_ms"]),
                         live_damage,
                     )
                     if (
-                        live_snapshot_changed
+                        damage_changed_by_player.get(player_id, False)
+                        or room_boundary_damage_sync
                         or totals.live_observed_damage_anchor is None
                     ):
                         totals.live_observed_damage_anchor = totals.damage_dealt
@@ -1115,10 +1424,17 @@ class CombatAggregator:
                     self._clear_player_live_dps(player_id)
                     totals.live_damage = None
                     totals.live_observed_damage_anchor = None
-                live_boss_damage = member.get("live_boss_damage")
-                if type(live_boss_damage) is int:
+                raw_live_boss = member.get("live_boss_damage")
+                if type(raw_live_boss) is int:
+                    live_boss_damage = max(0, raw_live_boss - totals.reset_live_boss_offset)
+                    self._record_live_boss_damage_sample(
+                        player_id,
+                        int(event["monotonic_ms"]),
+                        live_boss_damage,
+                    )
                     if (
-                        live_snapshot_changed
+                        boss_changed_by_player.get(player_id, False)
+                        or room_boundary_boss_sync
                         or totals.live_observed_boss_anchor is None
                     ):
                         totals.live_observed_boss_anchor = totals.boss_damage
@@ -1126,27 +1442,35 @@ class CombatAggregator:
                     totals.live_boss_damage = live_boss_damage
                     totals.last_live_boss_damage = live_boss_damage
                 else:
+                    self._clear_player_live_boss_dps(player_id)
                     totals.live_boss_damage = None
                     totals.live_observed_boss_anchor = None
-                official_damage = member.get("official_damage")
-                if type(official_damage) is int:
+                raw_official_damage = member.get("official_damage")
+                if type(raw_official_damage) is int:
+                    official_damage = max(0, raw_official_damage - totals.reset_official_damage_offset)
                     totals.official_damage = max(
                         totals.official_damage or 0,
                         official_damage,
                     )
-                official_boss_damage = member.get("official_boss_damage")
-                if type(official_boss_damage) is int:
+                raw_official_boss = member.get("official_boss_damage")
+                if type(raw_official_boss) is int:
+                    official_boss_damage = max(0, raw_official_boss - totals.reset_official_boss_offset)
                     totals.official_boss_damage = max(
                         totals.official_boss_damage or 0,
                         official_boss_damage,
                     )
-                official_taken_damage = member.get("official_taken_damage")
-                if totals.is_local and type(official_taken_damage) is int:
-                    totals.official_taken_damage = official_taken_damage
+                raw_official_taken = member.get("official_taken_damage")
+                if totals.is_local and type(raw_official_taken) is int:
+                    totals.official_taken_damage = max(
+                        0, raw_official_taken - totals.reset_official_taken_offset
+                    )
+            if any_damage_changed or any_boss_changed:
+                self._room_changed_since_live_sync = False
             for player_id, totals in self._player_totals.items():
                 if totals.active:
                     continue
                 self._clear_player_live_dps(player_id)
+                self._clear_player_live_boss_dps(player_id)
                 totals.live_damage = None
                 totals.live_boss_damage = None
                 totals.live_observed_damage_anchor = None
@@ -1173,11 +1497,18 @@ class CombatAggregator:
         cutoff = now_ms - self.dps_window_ms
         while self._recent_damage and self._recent_damage[0][0] < cutoff:
             self._recent_damage.popleft()
+        while self._recent_boss_damage and self._recent_boss_damage[0][0] < cutoff:
+            self._recent_boss_damage.popleft()
         for player_id, recent in tuple(self._recent_live_damage.items()):
             while recent and recent[0][0] < cutoff:
                 recent.popleft()
             if not recent:
                 self._recent_live_damage.pop(player_id, None)
+        for player_id, recent in tuple(self._recent_live_boss_damage.items()):
+            while recent and recent[0][0] < cutoff:
+                recent.popleft()
+            if not recent:
+                self._recent_live_boss_damage.pop(player_id, None)
 
     def _damage_rate(
         self,
@@ -1264,6 +1595,83 @@ class CombatAggregator:
             damage += min(observed_tail, recent_observed)
         return damage
 
+    def _record_live_boss_damage_sample(
+        self,
+        player_id: str,
+        monotonic_ms: int,
+        cumulative_boss_damage: int,
+    ) -> None:
+        previous = self._live_boss_damage_baselines.get(player_id)
+        self._live_boss_damage_baselines[player_id] = (
+            monotonic_ms,
+            cumulative_boss_damage,
+        )
+        if previous is None:
+            self._live_boss_damage_ready.discard(player_id)
+            return
+        previous_ms, previous_damage = previous
+        if monotonic_ms < previous_ms or cumulative_boss_damage < previous_damage:
+            self._clear_player_live_boss_dps(player_id)
+            self._live_boss_damage_baselines[player_id] = (
+                monotonic_ms,
+                cumulative_boss_damage,
+            )
+            return
+        self._live_boss_damage_ready.add(player_id)
+        delta = cumulative_boss_damage - previous_damage
+        if delta <= 0:
+            return
+        if player_id not in self._live_boss_dps_started_ms:
+            self._live_boss_dps_started_ms[player_id] = previous_ms
+        self._recent_live_boss_damage[player_id].append((monotonic_ms, delta))
+
+    def _live_boss_damage_rate(
+        self,
+        player_ids: set[str],
+        now_ms: int,
+    ) -> float | None:
+        if not player_ids or not player_ids.issubset(self._live_boss_damage_ready):
+            return None
+        damage = sum(
+            value
+            for player_id in player_ids
+            for _monotonic_ms, value in self._recent_live_boss_damage.get(player_id, ())
+        )
+        damage += self._live_observed_boss_tail_damage(player_ids)
+        started_ms = min(
+            (
+                self._live_boss_dps_started_ms[player_id]
+                for player_id in player_ids
+                if player_id in self._live_boss_dps_started_ms
+            ),
+            default=None,
+        )
+        if started_ms is None:
+            return None
+        return self._damage_rate(damage, started_ms, now_ms)
+
+    def _live_observed_boss_tail_damage(self, player_ids: set[str]) -> int:
+        damage = 0
+        for player_id in player_ids:
+            totals = self._player_totals[player_id]
+            anchor = totals.live_observed_boss_anchor
+            if anchor is None:
+                continue
+            observed_tail = max(0, totals.boss_damage - anchor)
+            recent_observed = sum(
+                value
+                for _monotonic_ms, value, owner_player_id in self._recent_boss_damage
+                if owner_player_id == player_id
+            )
+            damage += min(observed_tail, recent_observed)
+        return damage
+
+    def _clear_player_live_boss_dps(self, player_id: str) -> None:
+        self._recent_live_boss_damage.pop(player_id, None)
+        self._live_boss_damage_baselines.pop(player_id, None)
+        self._live_boss_damage_ready.discard(player_id)
+        self._live_boss_dps_started_ms.pop(player_id, None)
+
     def _clear_player_live_dps(self, player_id: str) -> None:
         self._recent_live_damage.pop(player_id, None)
         self._live_damage_baselines.pop(player_id, None)
@@ -1274,7 +1682,14 @@ class CombatAggregator:
         self._recent_damage.clear()
         self._observed_dps_started_ms = None
         self._observed_player_dps_started_ms.clear()
+        self._recent_boss_damage.clear()
+        self._observed_boss_dps_started_ms = None
+        self._observed_player_boss_dps_started_ms.clear()
         self._recent_live_damage.clear()
         self._live_damage_baselines.clear()
         self._live_damage_ready.clear()
         self._live_dps_started_ms.clear()
+        self._recent_live_boss_damage.clear()
+        self._live_boss_damage_baselines.clear()
+        self._live_boss_damage_ready.clear()
+        self._live_boss_dps_started_ms.clear()

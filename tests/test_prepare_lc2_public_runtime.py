@@ -7,6 +7,7 @@ import unittest
 
 from tools.prepare_lc2_public_runtime import (
     BRIDGE_SHA256,
+    FEATURES_SHA256,
     OFFICIAL_SHA256,
     build_manifest,
     normalized_member,
@@ -16,8 +17,8 @@ from tools.prepare_lc2_public_runtime import (
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 OFFICIAL_INPUT = (
     PROJECT_ROOT
-    / "artifacts/public-release-inputs/bepinex-6.0.0-be.785-official"
-    / "BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.785+6abdba4.zip"
+    / "artifacts/public-release-inputs/bepinex-6.0.0-be.791-official"
+    / "BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.791+b782da4.zip"
 )
 BRIDGE_INPUT = (
     PROJECT_ROOT
@@ -42,6 +43,7 @@ class PublicRuntimePreparationTests(unittest.TestCase):
         self.assertEqual(actual["source_identity"]["sha256"], OFFICIAL_SHA256)
         self.assertEqual(actual["runtime_archive"]["sha256"], OFFICIAL_SHA256)
         self.assertEqual(actual["bridge"]["sha256"], BRIDGE_SHA256)
+        self.assertEqual(actual["features"]["sha256"], FEATURES_SHA256)
         self.assertFalse(actual["features"]["team_enabled_default"])
         self.assertTrue(actual["features"]["loadout_viewing_default"])
 

@@ -21,6 +21,7 @@ MAX_LINE_BYTES = 64 * 1024
 MAX_QUEUE_ITEMS = 512
 READ_SIZE = 8192
 RECONNECT_DELAY_SECONDS = 1.0
+RECONNECT_BACKOFF_SECONDS = (1.0, 2.0, 5.0)
 STALE_AFTER_SECONDS = 6.0
 
 
@@ -142,7 +143,7 @@ class CombatEventValidator:
 
     @classmethod
     def from_file(cls, path: Path) -> CombatEventValidator:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
         if not isinstance(payload, dict):
             raise CombatSchemaError("schema_not_object")
         return cls(payload)
@@ -248,6 +249,7 @@ class CombatEventPump:
         event_batch_sink: Callable[[tuple[Mapping[str, Any], ...]], None] | None = None,
         diagnostic_sink: Callable[..., None] | None = None,
         event_batch_context: Callable[[], ContextManager[Any]] | None = None,
+        game_running_provider: Callable[[], bool | None] | None = None,
     ) -> None:
         self.inbox = inbox
         self.validator = validator
@@ -255,6 +257,7 @@ class CombatEventPump:
         self.event_batch_sink = event_batch_sink
         self.diagnostic_sink = diagnostic_sink
         self.event_batch_context = event_batch_context or nullcontext
+        self.game_running_provider = game_running_provider
         self._lock = threading.RLock()
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
@@ -363,7 +366,22 @@ class CombatEventPump:
                             continue
                         if item.state in {"disconnected", "stale", "error"}:
                             if snapshot.session_id is not None and snapshot.connection_state != "ended":
-                                self._fault(item.detail_code, item)
+                                game_running: bool | None = None
+                                if self.game_running_provider is not None:
+                                    try:
+                                        game_running = self.game_running_provider()
+                                    except Exception:
+                                        game_running = None
+                                game_stopped = (
+                                    item.detail_code == "game_not_running"
+                                    or game_running is False
+                                )
+                                duplicate_unavailable = (
+                                    item.detail_code == "pipe_unavailable"
+                                    and self.fault_code == "pipe_unavailable"
+                                )
+                                if not game_stopped and not duplicate_unavailable:
+                                    self._fault(item.detail_code, item)
                         self.aggregator.apply_transport_state(item.state)
                     except CombatEventError:
                         self._fault("invalid_transport_state", item)
@@ -523,8 +541,10 @@ class CombatBridgeClient:
         *,
         connector: Callable[[], ReadableStream] | None = None,
         reconnect_delay: float = RECONNECT_DELAY_SECONDS,
+        reconnect_backoff: tuple[float, ...] | None = None,
         read_size: int = READ_SIZE,
         stale_after: float = STALE_AFTER_SECONDS,
+        game_running_provider: Callable[[], bool | None] | None = None,
     ) -> None:
         if reconnect_delay < 0:
             raise ValueError("reconnect_delay cannot be negative")
@@ -535,12 +555,31 @@ class CombatBridgeClient:
         self.inbox = inbox
         self.connector = connector or NamedPipeConnector()
         self.reconnect_delay = reconnect_delay
+        if reconnect_backoff is not None:
+            if not reconnect_backoff or any(delay < 0 for delay in reconnect_backoff):
+                raise ValueError("reconnect_backoff must contain non-negative delays")
+            self.reconnect_backoff = tuple(float(delay) for delay in reconnect_backoff)
+        elif reconnect_delay == RECONNECT_DELAY_SECONDS:
+            self.reconnect_backoff = RECONNECT_BACKOFF_SECONDS
+        else:
+            self.reconnect_backoff = (
+                float(reconnect_delay),
+                min(5.0, float(reconnect_delay) * 2.0),
+                min(5.0, float(reconnect_delay) * 5.0),
+            )
         self.read_size = read_size
         self.stale_after = stale_after
+        self.game_running_provider = game_running_provider
         self._stop_event = threading.Event()
         self._stream_lock = threading.Lock()
         self._stream: ReadableStream | None = None
         self._thread: threading.Thread | None = None
+
+    def next_reconnect_delay(self, consecutive_failures: int) -> float:
+        if consecutive_failures <= 1:
+            return self.reconnect_backoff[0]
+        index = min(consecutive_failures - 1, len(self.reconnect_backoff) - 1)
+        return self.reconnect_backoff[index]
 
     @property
     def running(self) -> bool:
@@ -571,13 +610,32 @@ class CombatBridgeClient:
             thread.join(timeout=max(0.0, join_timeout))
 
     def _run(self) -> None:
+        consecutive_failures = 0
+        last_disconnect_code: str | None = None
         while not self._stop_event.is_set():
-            if not self.inbox.publish_notice("connecting", "pipe_connecting", wait_timeout=0.25):
-                self._stop_event.wait(max(0.05, self.reconnect_delay))
-                continue
+            if self.game_running_provider is not None:
+                try:
+                    game_running = self.game_running_provider()
+                except Exception:
+                    game_running = None
+                if game_running is False:
+                    consecutive_failures += 1
+                    if last_disconnect_code != "game_not_running":
+                        self.inbox.publish_notice("disconnected", "game_not_running", wait_timeout=0.25)
+                        last_disconnect_code = "game_not_running"
+                    self._stop_event.wait(self.next_reconnect_delay(consecutive_failures))
+                    continue
+            if consecutive_failures == 0:
+                if not self.inbox.publish_notice("connecting", "pipe_connecting", wait_timeout=0.25):
+                    self._stop_event.wait(max(0.05, self.reconnect_delay))
+                    continue
             decoder = CombatLineDecoder(recover=True)
+            connected = False
             try:
                 stream = self.connector()
+                connected = True
+                consecutive_failures = 0
+                last_disconnect_code = None
                 with self._stream_lock:
                     self._stream = stream
                 last_data_at = time.monotonic()
@@ -624,8 +682,18 @@ class CombatBridgeClient:
                     if reconnect:
                         break
             except Exception:
+                consecutive_failures += 1
                 if not self._stop_event.is_set():
-                    self.inbox.publish_notice("disconnected", "pipe_unavailable", wait_timeout=0.25)
+                    detail_code = "pipe_unavailable"
+                    if self.game_running_provider is not None:
+                        try:
+                            if self.game_running_provider() is False:
+                                detail_code = "game_not_running"
+                        except Exception:
+                            pass
+                    if last_disconnect_code != detail_code:
+                        self.inbox.publish_notice("disconnected", detail_code, wait_timeout=0.25)
+                        last_disconnect_code = detail_code
             finally:
                 with self._stream_lock:
                     stream = self._stream
@@ -636,4 +704,9 @@ class CombatBridgeClient:
                     except Exception:
                         pass
             if not self._stop_event.is_set():
-                self._stop_event.wait(self.reconnect_delay)
+                wait_seconds = (
+                    self.reconnect_delay
+                    if connected
+                    else self.next_reconnect_delay(consecutive_failures)
+                )
+                self._stop_event.wait(wait_seconds)

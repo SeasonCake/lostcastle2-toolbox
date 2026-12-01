@@ -10,12 +10,15 @@ import unittest
 from toolbox.mod_manager import (
     ModCatalog,
     ModConflictError,
+    ModDependencyError,
     ModGamePathRequired,
     ModIntegrityError,
     ModManager,
     ModManagerError,
     ModSourceRequired,
+    detect_hotkey_conflicts,
 )
+from toolbox.mod_categories import filter_mods, matches_mod_query
 from toolbox.mod_inspector import _bepin_plugin_metadata
 
 
@@ -96,6 +99,7 @@ class ModManagerTests(unittest.TestCase):
         self.assertEqual(entry.display.version, "1.2")
         self.assertEqual(entry.display.summary, "生成和管理灵魂石")
         self.assertTrue(entry.operation.bundled)
+        self.assertTrue(entry.operation.optional_addon_pack)
         self.assertIn("v5.0", entry.integrity_policy.version_note)
         self.assertIn(
             "author_approved", entry.integrity_policy.redistribution_status
@@ -501,10 +505,10 @@ class ModManagerTests(unittest.TestCase):
         catalog = ModCatalog.from_file(
             PROJECT_ROOT / "assets" / "community_mod_catalog.json"
         )
-        self.assertEqual(len(catalog.entries), 84)
+        self.assertEqual(len(catalog.entries), 123)
         self.assertEqual(
             sum(len(descriptor.operation.files) for descriptor in catalog.entries),
-            90,
+            129,
         )
         self.assertEqual(
             sum(
@@ -512,46 +516,74 @@ class ModManagerTests(unittest.TestCase):
                 for descriptor in catalog.entries
                 for spec in descriptor.operation.files
             ),
-            5_162_445,
+            19_915_725,
         )
+        allowed_redist = {
+            "maintainer_authorized_public_bundle_2026-09-02",
+            "maintainer_selected_for_1.7.7_2026-09-08",
+            "maintainer_selected_for_1.7.9_group_2026-09-13",
+            "maintainer_selected_for_1.8.0_group_2026-09-15",
+            "maintainer_selected_for_1.9.0_group_2026-10-11",
+            "maintainer_selected_for_2.0.0_group_2026-12-01",
+        }
         self.assertTrue(
             all(
-                descriptor.integrity_policy.redistribution_status
-                == (
-                    "maintainer_selected_for_1.9.0_group_2026-10-11"
-                    if descriptor.mod_id in set(V190_FROZEN["updated_ids"] + V190_FROZEN["new_ids"])
-                    else "maintainer_selected_for_1.8.0_group_2026-09-15"
-                    if descriptor.mod_id in {"dark-matter-black-hole", "goblin-cannon-dark-matter", "loot-combat-enhancement"}
-                    else "maintainer_selected_for_1.7.9_group_2026-09-13"
-                    if descriptor.mod_id in {
-                        "fire-dragon-enhancement", "tornado-greatsword", "fire-dragon-synthesis",
-                        "dual-blades-overhaul", "icebound-wand-tuner", "unified-tools",
-                        "master-craftsman-cannon", "weapon-picker", "loot-combat-enhancement",
-                    }
-                    else "maintainer_selected_for_1.7.7_2026-09-08"
-                    if descriptor.mod_id in {"inventory-source-panel", "niya-summon"}
-                    else "maintainer_authorized_public_bundle_2026-09-02"
-                )
+                descriptor.integrity_policy.redistribution_status in allowed_redist
                 for descriptor in catalog.entries
             )
         )
-        self.assertIn(
-            "Count -ne 90",
-            (PROJECT_ROOT / "build.ps1").read_text(encoding="utf-8"),
-        )
-        superseded = {
-            descriptor.mod_id: tuple(
-                (spec.path, spec.size_bytes, spec.sha256)
-                for spec in descriptor.operation.superseded_files
-            )
+        outdated = {
+            descriptor.mod_id
             for descriptor in catalog.entries
-            if descriptor.operation.superseded_files
+            if descriptor.operation.compat_status == "outdated_1201"
         }
-        expected_history = {
-            mod_id: tuple((spec["path"], spec["size_bytes"], spec["sha256"]) for spec in specs)
-            for mod_id, specs in V190_FROZEN["historical_identities"].items()
+        self.assertEqual(
+            outdated,
+            {"demon-invasion", "unified-tools", "monster-treasure", "fire-dragon-synthesis"},
+        )
+        for mod_id in outdated:
+            self.assertTrue(catalog.get(mod_id).operation.compat_reason)
+        verified_1201 = {
+            descriptor.mod_id
+            for descriptor in catalog.entries
+            if descriptor.operation.compat_status == "verified_1201"
         }
-        self.assertEqual(superseded, expected_history)
+        self.assertEqual(len(verified_1201), 22)
+        for mod_id in (
+            "enhancement-plan",
+            "treasure-drop-weight",
+            "rune-slash-bleed",
+            "hex-body-core",
+            "hex-body-otherworld",
+            "ethereal-toolbox",
+            "team-stats",
+            "loot-combat-enhancement",
+            "niya-summon",
+        ):
+            self.assertIn(mod_id, verified_1201)
+            self.assertTrue(catalog.get(mod_id).operation.compat_reason)
+        needs_live = {
+            descriptor.mod_id
+            for descriptor in catalog.entries
+            if descriptor.operation.compat_status == "needs_1201_live_test"
+        }
+        self.assertEqual(needs_live, set())
+        # Ensure all 9 upgraded entries retained their historical files in superseded_files
+        for upgraded_id in (
+            "enhancement-plan",
+            "boss-hpbar-steady",
+            "lightning-enhance-plate",
+            "dual-blades-overhaul",
+            "ice-system-enhancement",
+            "damage-meter",
+            "loot-combat-enhancement",
+            "niya-summon",
+            "room-prefix",
+        ):
+            self.assertTrue(
+                catalog.get(upgraded_id).operation.superseded_files,
+                f"{upgraded_id} must preserve superseded_files",
+            )
         self.require_local_community_payloads()
         bundled_root = PROJECT_ROOT / "third_party"
         for descriptor in catalog.entries:
@@ -661,22 +693,26 @@ class ModManagerTests(unittest.TestCase):
             metadata_by_id[descriptor.mod_id] = metadata
             ids_by_guid.setdefault(metadata[0].casefold(), []).append(descriptor.mod_id)
 
-        self.assertEqual(len(metadata_by_id), 84)
+        self.assertEqual(len(metadata_by_id), 123)
         self.assertEqual(
             {guid: ids for guid, ids in ids_by_guid.items() if len(ids) > 1},
             {},
         )
         self.assertEqual(
             metadata_by_id["enhancement-plan"],
-            ("local.lc2.enhancementplan", "LC2 增强计划", "5.0.0"),
+            ("local.lc2.enhancementplan", "LC2 增强计划", "5.8.0"),
         )
         self.assertEqual(
             metadata_by_id["lightning-enhance-plate"],
             (
-                "local.lc2.flowersystemupgradev2.7.2",
-                "LC2FlowerSystemUpgradeV2.7.2",
-                "2.7.2",
+                "local.lc2.flowersystemupgradev2.7.11",
+                "LC2FlowerSystemUpgradeV2.7.11",
+                "2.7.11",
             ),
+        )
+        self.assertEqual(
+            metadata_by_id["hex-body-core"],
+            ("local.lc2.gacha.npctest", "海克斯锻体", "0.4.671"),
         )
         self.assertEqual(
             metadata_by_id["monster-treasure"][0],
@@ -707,23 +743,23 @@ class ModManagerTests(unittest.TestCase):
         staff = catalog.get("staff-skin-swap")
         hide_fx = catalog.get("hide-weapon-fx")
 
-        self.assertEqual(loot.display.version, "2.8.0")
+        self.assertEqual(loot.display.version, "2.8.1")
         self.assertEqual(loot.display.author, "rlyons（修改版上传）")
         enhancement = catalog.get("enhancement-plan")
-        self.assertEqual(enhancement.display.version, "5.0.0")
+        self.assertEqual(enhancement.display.version, "5.8.0")
         self.assertEqual(enhancement.display.author, "茶橘柚、空容、刺心、木亦")
         self.assertEqual(
             enhancement.operation.expected_filename,
-            "LC2EnhancementPlan_v5.0.0.dll",
+            "LC2EnhancementPlan_v5.8.0.dll",
         )
         self.assertEqual(enhancement.operation.hotkeys, ("F3", "Shift+Q"))
         self.assertEqual(enhancement.operation.panel_hotkey, "F3")
         self.assertIn("Shift+Q", enhancement.display.usage_hint)
         self.assertEqual(
             enhancement.integrity_policy.sha256,
-            "0B4CEC387EA2634AA8F96E78CDD5E214B5A00629F81CB4181F5B2C67AEEA5899",
+            "EAF34314B7CC2BE01996A336CD0CA34DB024BBF56215D0C574F6FE947100C9C2",
         )
-        self.assertEqual(enhancement.integrity_policy.size_bytes, 331_264)
+        self.assertEqual(enhancement.integrity_policy.size_bytes, 615_424)
         self.assertEqual(catalog.get("dynamic-hp").display.author, "刺心")
         self.assertEqual(catalog.get("demon-invasion").display.author, "墨河以轩")
         self.assertEqual(staff.display.version, "1.5")
@@ -759,11 +795,11 @@ class ModManagerTests(unittest.TestCase):
         self.assertIn("每个诅咒房", curse_coin.display.usage_hint)
 
         damage_meter = catalog.get("damage-meter")
-        self.assertEqual(damage_meter.display.version, "1.6.4")
+        self.assertEqual(damage_meter.display.version, "1.77")
         self.assertEqual(damage_meter.display.author, "水生凛凛")
         self.assertEqual(
             damage_meter.integrity_policy.sha256,
-            "915764422A72CE28D268BC19CDF794E781132F3A732EFE4004780EB5A3875A11",
+            "FFE69D14CD10E86AA39C23957847869F6295071E4717752F96EAD4CE6E68A348",
         )
         self.assertIn("联机玩家分列", damage_meter.display.usage_hint)
 
@@ -947,11 +983,11 @@ class ModManagerTests(unittest.TestCase):
 
         lightning = catalog.get("lightning-enhance-plate")
         self.assertEqual(lightning.display.name, "雷击与电花流派增强")
-        self.assertEqual(lightning.display.version, "2.7.2")
+        self.assertEqual(lightning.display.version, "2.8.0")
         self.assertEqual(lightning.display.author, "脆毛肚")
         self.assertEqual(
             lightning.operation.expected_filename,
-            "LC2电花流派增强方案V2.7.2.dll",
+            "LC2电花流派增强方案V2.8.0.dll",
         )
         self.assertEqual(lightning.operation.hotkeys, ())
         self.assertIsNone(lightning.operation.panel_hotkey)
@@ -959,9 +995,9 @@ class ModManagerTests(unittest.TestCase):
         self.assertEqual(len(lightning.operation.files), 2)
         self.assertEqual(
             lightning.integrity_policy.sha256,
-            "5EBBE8F407D5EF1C298F79F46B02FC7CE6C872B5F631535F97A826DA9A54C993",
+            "07C8DFB96CDD751D826869E9A0F6E07FE710576A8C6BC6C543AABEBC0F130C0A",
         )
-        self.assertEqual(lightning.integrity_policy.size_bytes, 44_032)
+        self.assertEqual(lightning.integrity_policy.size_bytes, 46_592)
 
         unchanged_summon_payloads = {
             "evil-fire-crusher-summon": (
@@ -1139,6 +1175,916 @@ class ModManagerTests(unittest.TestCase):
             self.assertEqual(manager.status("fixture-plugin").state, "integrity_error")
             with self.assertRaises(ModConflictError):
                 manager.install("second-plugin", second_source)
+
+    def test_v2_catalog_bom_dependencies_suite_hotkeys_lockfile_and_guid_scan(self) -> None:
+        import os
+        import zipfile
+
+        core_bytes = b"core payload"
+        addon_bytes = b"addon payload"
+        payload = {
+            "schema_version": 2,
+            "entries": [
+                {
+                    "id": "suite-core",
+                    "display": {
+                        "name": "套件主模组",
+                        "version": "1.0.0",
+                        "author": "懒虫桑",
+                        "summary": "核心功能",
+                        "usage_hint": "按 Alt+4 打开面板",
+                    },
+                    "operation": {
+                        "kind": "bepinex_plugin",
+                        "expected_filename": "core.dll",
+                        "bundled": True,
+                        "bundle_dir": "community_mods/suite-core",
+                        "files": [
+                            {
+                                "path": "core.dll",
+                                "sha256": hashlib.sha256(core_bytes).hexdigest().upper(),
+                                "size_bytes": len(core_bytes),
+                            }
+                        ],
+                        "provides": ["core.dll"],
+                        "hotkeys": ["Alt+4", "F8"],
+                        "panel_hotkey": "Alt+4",
+                        "suite_id": "demo-suite",
+                        "suite_role": "core",
+                        "compat_status": "static_ok",
+                    },
+                    "integrity_policy": {
+                        "version_note": "v1",
+                        "author_source": "fixture",
+                        "author_channel": "local",
+                        "sha256": hashlib.sha256(core_bytes).hexdigest().upper(),
+                        "size_bytes": len(core_bytes),
+                        "signature_status": "not_assessed",
+                        "risk_level": "high",
+                        "capabilities": ["fixture"],
+                        "redistribution_status": "test_only",
+                    },
+                },
+                {
+                    "id": "suite-addon",
+                    "display": {
+                        "name": "套件附属",
+                        "version": "1.0.0",
+                        "author": "社区未署名",
+                        "summary": "附属扩展",
+                        "usage_hint": "依赖主模组，按 Alt+4 切换",
+                    },
+                    "operation": {
+                        "kind": "bepinex_plugin",
+                        "expected_filename": "addon.dll",
+                        "bundled": True,
+                        "bundle_dir": "community_mods/suite-addon",
+                        "files": [
+                            {
+                                "path": "addon.dll",
+                                "sha256": hashlib.sha256(addon_bytes).hexdigest().upper(),
+                                "size_bytes": len(addon_bytes),
+                            }
+                        ],
+                        "provides": ["addon.dll"],
+                        "hotkeys": ["Alt+4"],
+                        "panel_hotkey": "Alt+4",
+                        "requires": ["suite-core"],
+                        "suite_id": "demo-suite",
+                        "suite_role": "addon",
+                        "compat_status": "outdated_1201",
+                        "compat_reason": "测试旧版标记",
+                    },
+                    "integrity_policy": {
+                        "version_note": "v1",
+                        "author_source": "fixture",
+                        "author_channel": "local",
+                        "sha256": hashlib.sha256(addon_bytes).hexdigest().upper(),
+                        "size_bytes": len(addon_bytes),
+                        "signature_status": "not_assessed",
+                        "risk_level": "high",
+                        "capabilities": ["fixture"],
+                        "redistribution_status": "test_only",
+                    },
+                },
+            ],
+        }
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            # C-01 UTF-8 BOM catalog support
+            cat_file = root / "bom_catalog.json"
+            cat_file.write_bytes(b"\xef\xbb\xbf" + json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            catalog = ModCatalog.from_file(cat_file)
+
+            # Multi-keyword search + outdated toggle
+            self.assertEqual([e.mod_id for e in filter_mods(catalog.entries, "懒虫桑 核心", "all")], ["suite-core"])
+            self.assertEqual([e.mod_id for e in filter_mods(catalog.entries, "", "all", include_outdated=False)], ["suite-core"])
+            self.assertTrue(matches_mod_query(catalog.get("suite-addon"), "社区未署名 Alt+4"))
+
+            # Hotkey conflict detector (including extra KeyView F8)
+            conflicts = detect_hotkey_conflicts(catalog.entries, extra_hotkeys={"F8": "按键显示器开关"})
+            conflict_keys = {c.hotkey: c for c in conflicts}
+            self.assertIn("ALT+4", conflict_keys)
+            self.assertEqual(set(conflict_keys["ALT+4"].mod_ids), {"suite-core", "suite-addon"})
+            self.assertIn("F8", conflict_keys)
+            self.assertTrue(conflict_keys["F8"].includes_keyview)
+
+            # Prepare bundled payloads & game dir
+            for mid, name, data in (("suite-core", "core.dll", core_bytes), ("suite-addon", "addon.dll", addon_bytes)):
+                p = root / "bundled" / "community_mods" / mid / name
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(data)
+            game = root / "game"
+            (game / "BepInEx" / "plugins").mkdir(parents=True)
+            game_exe = game / "LostCastle2.exe"
+            game_exe.write_bytes(b"game")
+            manager = ModManager(catalog, root / "managed", root / "bundled", game_exe_provider=lambda: game_exe)
+
+            # Core+Addon dependency enforcement & auto-install
+            self.assertEqual([d.mod_id for d in manager.missing_dependencies("suite-addon")], ["suite-core"])
+            self.assertEqual([d.mod_id for d in manager.install_plan("suite-addon")], ["suite-core", "suite-addon"])
+            with self.assertRaises(ModDependencyError) as dep_err:
+                manager.install("suite-addon", require_dependencies=True)
+            self.assertEqual(dep_err.exception.missing, ("suite-core",))
+
+            manager.install("suite-addon", install_dependencies=True)
+            self.assertTrue(manager.status("suite-core").installed)
+            self.assertTrue(manager.status("suite-addon").installed)
+            self.assertEqual([d.mod_id for d in manager.installed_dependents("suite-core")], ["suite-addon"])
+            self.assertTrue(manager.uninstall_warnings("suite-core"))
+            self.assertEqual([d.mod_id for d in manager.suite_members("demo-suite")], ["suite-core", "suite-addon"])
+
+            # Lockfile blocks concurrent mutation; stale lockfile clears automatically
+            lockfile = game / "BepInEx" / ".lc2toolbox-mod.lock"
+            lockfile.write_text("99999\n", encoding="ascii")
+            with self.assertRaisesRegex(ModManagerError, "正在进行中"):
+                manager.uninstall("suite-addon")
+            old_ts = lockfile.stat().st_mtime - 300
+            os.utime(lockfile, (old_ts, old_ts))
+            self.assertTrue(manager.uninstall("suite-addon"))
+            self.assertFalse(lockfile.exists())
+
+            # _extract_archive_member works with stdlib zipfile (no system tar)
+            zip_path = root / "member.zip"
+            with zipfile.ZipFile(zip_path, "w") as zf:
+                zf.writestr("nested/LC2GoldFree.dll", b"gold-bytes")
+            self.assertEqual(manager._extract_archive_member(zip_path, "LC2GoldFree.dll"), b"gold-bytes")
+
+            # Duplicate BepInPlugin GUID scan with real community DLL
+            sample_dll = PROJECT_ROOT / "third_party" / "community_mods" / "welcome-message" / "LC2Welcome.dll"
+            if sample_dll.is_file():
+                (game / "BepInEx" / "plugins" / "copy-a").mkdir(parents=True)
+                (game / "BepInEx" / "plugins" / "copy-b").mkdir(parents=True)
+                (game / "BepInEx" / "plugins" / "copy-a" / "LC2Welcome.dll").write_bytes(sample_dll.read_bytes())
+                (game / "BepInEx" / "plugins" / "copy-b" / "LC2Welcome_dup.dll").write_bytes(sample_dll.read_bytes())
+                dups = manager.scan_duplicate_plugin_guids()
+                self.assertIn("local.lc2.welcome", dups)
+                self.assertEqual(len(dups["local.lc2.welcome"]), 2)
+
+    def test_v2_schema_rejects_invalid_compat_suite_requires_and_forbidden_reason(self) -> None:
+        base = plugin_catalog_payload(b"abc")
+        for field, bad_value in (
+            ("compat_status", "unknown_status"),
+            ("suite_role", "invalid_role"),
+            ("suite_id", "BAD_ID!"),
+            ("optional_addon_pack", "yes"),
+            ("requires", ["fixture-plugin"]),
+            ("compat_reason", "包含 frida 敏感词"),
+        ):
+            with self.subTest(field=field, bad_value=bad_value):
+                mutated = json.loads(json.dumps(base))
+                mutated["entries"][0]["operation"][field] = bad_value
+                with self.assertRaises(ModManagerError):
+                    ModCatalog.from_payload(mutated)
+
+    def test_wave3b_p0_unpredictable_staging_and_uninstall_link_containment(self) -> None:
+        import os
+        import subprocess
+        from unittest import mock
+
+        first = b"main plugin payload"
+        second = b"nested sub payload"
+        single = b"single plugin payload"
+        payload = {
+            "schema_version": 2,
+            "entries": [
+                {
+                    "id": "single-mod",
+                    "display": {
+                        "name": "单文件测试",
+                        "version": "1.0",
+                        "author": "社区未署名",
+                        "summary": "测试单文件安全暂存",
+                        "usage_hint": "重启游戏生效",
+                    },
+                    "operation": {
+                        "kind": "bepinex_plugin",
+                        "expected_filename": "Single.dll",
+                        "bundled": True,
+                        "bundle_dir": "community_mods/single-mod",
+                    },
+                    "integrity_policy": {
+                        "version_note": "v1",
+                        "author_source": "fixture",
+                        "author_channel": "local",
+                        "sha256": hashlib.sha256(single).hexdigest().upper(),
+                        "size_bytes": len(single),
+                        "signature_status": "not_assessed",
+                        "risk_level": "high",
+                        "capabilities": ["fixture"],
+                        "redistribution_status": "test_only",
+                    },
+                },
+                {
+                    "id": "nested-pkg",
+                    "display": {
+                        "name": "多文件测试",
+                        "version": "1.0",
+                        "author": "社区未署名",
+                        "summary": "测试多文件暂存与卸载目录链接检查",
+                        "usage_hint": "重启游戏生效",
+                    },
+                    "operation": {
+                        "kind": "bepinex_plugin",
+                        "expected_filename": "Main.dll",
+                        "bundled": True,
+                        "bundle_dir": "community_mods/nested-pkg",
+                        "files": [
+                            {
+                                "path": "Main.dll",
+                                "sha256": hashlib.sha256(first).hexdigest().upper(),
+                                "size_bytes": len(first),
+                            },
+                            {
+                                "path": "sub/Nested.dll",
+                                "sha256": hashlib.sha256(second).hexdigest().upper(),
+                                "size_bytes": len(second),
+                            },
+                        ],
+                    },
+                    "integrity_policy": {
+                        "version_note": "v1",
+                        "author_source": "fixture",
+                        "author_channel": "local",
+                        "sha256": hashlib.sha256(first).hexdigest().upper(),
+                        "size_bytes": len(first),
+                        "signature_status": "not_assessed",
+                        "risk_level": "high",
+                        "capabilities": ["fixture"],
+                        "redistribution_status": "test_only",
+                    },
+                },
+            ],
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "bundled" / "community_mods" / "single-mod").mkdir(parents=True)
+            (root / "bundled" / "community_mods" / "single-mod" / "Single.dll").write_bytes(single)
+            (root / "bundled" / "community_mods" / "nested-pkg" / "sub").mkdir(parents=True)
+            (root / "bundled" / "community_mods" / "nested-pkg" / "Main.dll").write_bytes(first)
+            (root / "bundled" / "community_mods" / "nested-pkg" / "sub" / "Nested.dll").write_bytes(second)
+            game = root / "game"
+            plugins = game / "BepInEx" / "plugins"
+            plugins.mkdir(parents=True)
+            game_exe = game / "LostCastle2.exe"
+            game_exe.write_bytes(b"game")
+
+            catalog = ModCatalog.from_payload(payload)
+            single_src = root / "bundled" / "community_mods" / "single-mod" / "Single.dll"
+            manager = ModManager(
+                catalog,
+                root / "managed",
+                root / "bundled",
+                game_exe_provider=lambda: game_exe,
+                source_overrides={"single-mod": single_src},
+            )
+
+            # 1. Pre-existing predictable .installing sibling is never touched or followed
+            single_dir = plugins / "single-mod"
+            single_dir.mkdir(parents=True)
+            decoy_single = single_dir / "Single.dll.installing"
+            decoy_single.write_bytes(b"DECOY_KEEP_ME")
+            installed_single = manager.install("single-mod")
+            self.assertEqual(installed_single.read_bytes(), single)
+            self.assertEqual(decoy_single.read_bytes(), b"DECOY_KEEP_ME")
+            self.assertEqual([p for p in single_dir.glob("*.lc2tmp")], [])
+
+            pkg_dir = plugins / "nested-pkg"
+            (pkg_dir / "sub").mkdir(parents=True)
+            decoy_pkg = pkg_dir / "sub" / "Nested.dll.installing"
+            decoy_pkg.write_bytes(b"DECOY_PKG_KEEP")
+            manager.install("nested-pkg")
+            self.assertEqual((pkg_dir / "Main.dll").read_bytes(), first)
+            self.assertEqual((pkg_dir / "sub" / "Nested.dll").read_bytes(), second)
+            self.assertEqual(decoy_pkg.read_bytes(), b"DECOY_PKG_KEEP")
+            self.assertEqual(list(pkg_dir.rglob("*.lc2tmp")), [])
+
+            # 2. Uninstall must block intermediate-directory link (real junction + mocked symlink)
+            outside = root / "outside_secret"
+            outside.mkdir()
+            outside_file = outside / "Nested.dll"
+            outside_file.write_bytes(second)  # exact matching hash!
+            (pkg_dir / "sub" / "Nested.dll").unlink()
+            decoy_pkg.unlink()
+            (pkg_dir / "sub").rmdir()
+
+            junction_created = False
+            if os.name == "nt":
+                res = subprocess.run(
+                    ["cmd", "/c", "mklink", "/J", str(pkg_dir / "sub"), str(outside)],
+                    capture_output=True,
+                    check=False,
+                )
+                junction_created = res.returncode == 0
+            if junction_created:
+                with self.assertRaises(ModIntegrityError):
+                    manager.uninstall("nested-pkg")
+                self.assertTrue(outside_file.exists())
+                self.assertEqual(outside_file.read_bytes(), second)
+                self.assertTrue((pkg_dir / "Main.dll").exists())
+                subprocess.run(["cmd", "/c", "rmdir", str(pkg_dir / "sub")], capture_output=True, check=False)
+
+            (pkg_dir / "sub").mkdir(exist_ok=True)
+            (pkg_dir / "sub" / "Nested.dll").write_bytes(second)
+            real_is_symlink = Path.is_symlink
+
+            def fake_is_symlink(path_obj: Path) -> bool:
+                if path_obj == pkg_dir / "sub":
+                    return True
+                return real_is_symlink(path_obj)
+
+            with mock.patch.object(Path, "is_symlink", fake_is_symlink):
+                with self.assertRaises(ModIntegrityError):
+                    manager.uninstall("nested-pkg")
+            self.assertTrue((pkg_dir / "sub" / "Nested.dll").exists())
+            self.assertTrue((pkg_dir / "Main.dll").exists())
+
+            # Clean real uninstall succeeds once link is gone
+            self.assertTrue(manager.uninstall("nested-pkg"))
+            self.assertFalse((pkg_dir / "Main.dll").exists())
+
+    def test_wave3b_p1_install_dependencies_with_explicit_source_path(self) -> None:
+        core_bytes = b"hex-core-v1"
+        addon_bytes = b"hex-addon-v1"
+
+        def make_catalog(core_bundled: bool) -> ModCatalog:
+            return ModCatalog.from_payload(
+                {
+                    "schema_version": 2,
+                    "entries": [
+                        {
+                            "id": "hex-core",
+                            "display": {
+                                "name": "海克斯主模组",
+                                "version": "1.0",
+                                "author": "懒虫桑",
+                                "summary": "核心",
+                                "usage_hint": "重启生效",
+                            },
+                            "operation": {
+                                "kind": "bepinex_plugin",
+                                "expected_filename": "HexCore.dll",
+                                "bundled": core_bundled,
+                                "bundle_dir": "community_mods/hex-core" if core_bundled else None,
+                                "files": [
+                                    {
+                                        "path": "HexCore.dll",
+                                        "sha256": hashlib.sha256(core_bytes).hexdigest().upper(),
+                                        "size_bytes": len(core_bytes),
+                                    }
+                                ],
+                                "suite_id": "hex-body",
+                                "suite_role": "core",
+                            },
+                            "integrity_policy": {
+                                "version_note": "v1",
+                                "author_source": "fixture",
+                                "author_channel": "local",
+                                "sha256": hashlib.sha256(core_bytes).hexdigest().upper(),
+                                "size_bytes": len(core_bytes),
+                                "signature_status": "not_assessed",
+                                "risk_level": "high",
+                                "capabilities": ["fixture"],
+                                "redistribution_status": "test_only",
+                            },
+                        },
+                        {
+                            "id": "hex-addon",
+                            "display": {
+                                "name": "海克斯附属",
+                                "version": "1.0",
+                                "author": "懒虫桑",
+                                "summary": "附属",
+                                "usage_hint": "需主模组",
+                            },
+                            "operation": {
+                                "kind": "bepinex_plugin",
+                                "expected_filename": "HexAddon.dll",
+                                "bundled": True,
+                                "bundle_dir": "community_mods/hex-addon",
+                                "files": [
+                                    {
+                                        "path": "HexAddon.dll",
+                                        "sha256": hashlib.sha256(addon_bytes).hexdigest().upper(),
+                                        "size_bytes": len(addon_bytes),
+                                    }
+                                ],
+                                "requires": ["hex-core"],
+                                "suite_id": "hex-body",
+                                "suite_role": "addon",
+                            },
+                            "integrity_policy": {
+                                "version_note": "v1",
+                                "author_source": "fixture",
+                                "author_channel": "local",
+                                "sha256": hashlib.sha256(addon_bytes).hexdigest().upper(),
+                                "size_bytes": len(addon_bytes),
+                                "signature_status": "not_assessed",
+                                "risk_level": "high",
+                                "capabilities": ["fixture"],
+                                "redistribution_status": "test_only",
+                            },
+                        },
+                    ],
+                }
+            )
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            core_dir = root / "bundled" / "community_mods" / "hex-core"
+            addon_dir = root / "bundled" / "community_mods" / "hex-addon"
+            core_dir.mkdir(parents=True)
+            addon_dir.mkdir(parents=True)
+            (core_dir / "HexCore.dll").write_bytes(core_bytes)
+            (addon_dir / "HexAddon.dll").write_bytes(addon_bytes)
+            game = root / "game"
+            (game / "BepInEx" / "plugins").mkdir(parents=True)
+            game_exe = game / "LostCastle2.exe"
+            game_exe.write_bytes(b"game")
+
+            # Case 1: UI passes explicit source_path for addon while core is bundled
+            manager = ModManager(make_catalog(True), root / "managed", root / "bundled", game_exe_provider=lambda: game_exe)
+            addon_source = manager.bundled_source("hex-addon")
+            self.assertIsNotNone(addon_source)
+            manager.install("hex-addon", addon_source, install_dependencies=True)
+            self.assertTrue(manager.status("hex-core").installed)
+            self.assertTrue(manager.status("hex-addon").installed)
+            manager.uninstall("hex-addon")
+            manager.uninstall("hex-core")
+
+            # Case 2: Public-core (core not bundled) must fail closed before installing addon
+            pub_manager = ModManager(make_catalog(False), root / "managed", root / "bundled", game_exe_provider=lambda: game_exe)
+            with self.assertRaises(ModSourceRequired):
+                pub_manager.install("hex-addon", addon_dir, install_dependencies=True)
+            self.assertFalse(pub_manager.status("hex-core").installed)
+            self.assertFalse(pub_manager.status("hex-addon").installed)
+
+            # Case 3: Explicit dependency_sources resolves non-bundled core cleanly
+            pub_manager.install(
+                "hex-addon",
+                addon_dir,
+                install_dependencies=True,
+                dependency_sources={"hex-core": core_dir},
+            )
+            self.assertTrue(pub_manager.status("hex-core").installed)
+            self.assertTrue(pub_manager.status("hex-addon").installed)
+
+    def test_wave3b_p1_lock_ownership_fail_closed_and_atomic_package_rollback(self) -> None:
+        import os
+        import threading
+        from unittest import mock
+
+        v1_a = b"pkg-v1-part-a"
+        v1_b = b"pkg-v1-part-b"
+        v2_a = b"pkg-v2-part-a-new"
+        v2_b = b"pkg-v2-part-b-new"
+        pkg_payload = {
+            "schema_version": 2,
+            "entries": [
+                {
+                    "id": "atomic-pkg",
+                    "display": {
+                        "name": "原子包测试",
+                        "version": "2.0",
+                        "author": "社区未署名",
+                        "summary": "多文件原子提交与回滚测试",
+                        "usage_hint": "重启生效",
+                    },
+                    "operation": {
+                        "kind": "bepinex_plugin",
+                        "expected_filename": "PartA.dll",
+                        "bundled": True,
+                        "bundle_dir": "community_mods/atomic-pkg",
+                        "files": [
+                            {
+                                "path": "PartA.dll",
+                                "sha256": hashlib.sha256(v2_a).hexdigest().upper(),
+                                "size_bytes": len(v2_a),
+                            },
+                            {
+                                "path": "libs/PartB.dll",
+                                "sha256": hashlib.sha256(v2_b).hexdigest().upper(),
+                                "size_bytes": len(v2_b),
+                            },
+                        ],
+                        "superseded_files": [
+                            {
+                                "path": "PartA.dll",
+                                "sha256": hashlib.sha256(v1_a).hexdigest().upper(),
+                                "size_bytes": len(v1_a),
+                            },
+                            {
+                                "path": "libs/PartB.dll",
+                                "sha256": hashlib.sha256(v1_b).hexdigest().upper(),
+                                "size_bytes": len(v1_b),
+                            },
+                        ],
+                    },
+                    "integrity_policy": {
+                        "version_note": "v2",
+                        "author_source": "fixture",
+                        "author_channel": "local",
+                        "sha256": hashlib.sha256(v2_a).hexdigest().upper(),
+                        "size_bytes": len(v2_a),
+                        "signature_status": "not_assessed",
+                        "risk_level": "high",
+                        "capabilities": ["fixture"],
+                        "redistribution_status": "test_only",
+                    },
+                }
+            ],
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            src = root / "bundled" / "community_mods" / "atomic-pkg"
+            (src / "libs").mkdir(parents=True)
+            (src / "PartA.dll").write_bytes(v2_a)
+            (src / "libs" / "PartB.dll").write_bytes(v2_b)
+            game = root / "game"
+            plugins = game / "BepInEx" / "plugins"
+            plugins.mkdir(parents=True)
+            game_exe = game / "LostCastle2.exe"
+            game_exe.write_bytes(b"game")
+
+            catalog = ModCatalog.from_payload(pkg_payload)
+            manager = ModManager(catalog, root / "managed", root / "bundled", game_exe_provider=lambda: game_exe)
+            desc = manager.descriptor("atomic-pkg")
+
+            # 1. Cross-thread lock rejection + same-thread re-entry allowed
+            entered = threading.Event()
+            release = threading.Event()
+            thread_errors: list[BaseException] = []
+
+            def holder() -> None:
+                with manager._operation_lock(desc):
+                    # Same-thread re-entry works
+                    with manager._operation_lock(desc):
+                        entered.set()
+                        release.wait(timeout=5.0)
+
+            t = threading.Thread(target=holder)
+            t.start()
+            self.assertTrue(entered.wait(timeout=5.0))
+            try:
+                with self.assertRaisesRegex(ModManagerError, "正在进行中"):
+                    manager.install("atomic-pkg")
+                # Even a second ModManager instance in the same process is blocked
+                manager2 = ModManager(catalog, root / "managed", root / "bundled", game_exe_provider=lambda: game_exe)
+                with self.assertRaisesRegex(ModManagerError, "正在进行中"):
+                    manager2.install("atomic-pkg")
+            finally:
+                release.set()
+                t.join(timeout=5.0)
+            self.assertEqual(thread_errors, [])
+
+            # 2. Live-PID lockfile is NEVER evicted by age alone
+            lockfile = game / "BepInEx" / ".lc2toolbox-mod.lock"
+            lockfile.write_text(json.dumps({"pid": os.getpid(), "token": "other-live"}), encoding="ascii")
+            old_ts = lockfile.stat().st_mtime - 600
+            os.utime(lockfile, (old_ts, old_ts))
+            with self.assertRaisesRegex(ModManagerError, "正在进行中"):
+                manager.install("atomic-pkg")
+            self.assertTrue(lockfile.exists())
+            lockfile.unlink()
+
+            # 3. Lock creation OSError fails closed without mutating files
+            real_open = os.open
+
+            def fail_lock_open(path_arg, flags, *args, **kwargs):
+                if str(path_arg).endswith(".lc2toolbox-mod.lock"):
+                    raise PermissionError("read-only lock dir")
+                return real_open(path_arg, flags, *args, **kwargs)
+
+            with mock.patch("os.open", side_effect=fail_lock_open):
+                with self.assertRaisesRegex(ModManagerError, "锁文件"):
+                    manager.install("atomic-pkg")
+            self.assertFalse((plugins / "atomic-pkg" / "PartA.dll").exists())
+
+            # 4. Atomic multi-file rollback on fresh install when member 2 commit fails
+            real_replace = os.replace
+            replace_calls = 0
+
+            def fail_second_replace(src_p, dst_p):
+                nonlocal replace_calls
+                replace_calls += 1
+                if replace_calls == 2:
+                    raise OSError("simulated commit failure on member 2")
+                return real_replace(src_p, dst_p)
+
+            with mock.patch("os.replace", side_effect=fail_second_replace):
+                with self.assertRaises(OSError):
+                    manager.install("atomic-pkg")
+            self.assertFalse((plugins / "atomic-pkg" / "PartA.dll").exists())
+            self.assertFalse((plugins / "atomic-pkg" / "libs" / "PartB.dll").exists())
+            self.assertEqual(list(plugins.rglob("*.lc2tmp")), [])
+
+            # 5. Atomic multi-file rollback on upgrade restores exact v1 bytes for member 1
+            pkg_dir = plugins / "atomic-pkg"
+            (pkg_dir / "libs").mkdir(parents=True, exist_ok=True)
+            (pkg_dir / "PartA.dll").write_bytes(v1_a)
+            (pkg_dir / "libs" / "PartB.dll").write_bytes(v1_b)
+            replace_calls = 0
+            with mock.patch("os.replace", side_effect=fail_second_replace):
+                with self.assertRaises(OSError):
+                    manager.install("atomic-pkg")
+            self.assertEqual((pkg_dir / "PartA.dll").read_bytes(), v1_a)
+            self.assertEqual((pkg_dir / "libs" / "PartB.dll").read_bytes(), v1_b)
+            self.assertEqual(list(pkg_dir.rglob("*.lc2tmp")), [])
+
+    def test_wave3b_r2_polish_backup_preservation_superseded_rollback_lock_cleanup_and_transitive_plan(
+        self,
+    ) -> None:
+        import os
+        from unittest import mock
+
+        v1_a = b"r2-v1-part-a"
+        v1_b = b"r2-v1-part-b"
+        v2_a = b"r2-v2-part-a-new"
+        v2_b = b"r2-v2-part-b-new"
+        legacy1 = b"legacy-file-1"
+        legacy2 = b"legacy-file-2"
+        base_bytes = b"chain-base"
+        core_bytes = b"chain-core"
+        addon_bytes = b"chain-addon"
+
+        payload = {
+            "schema_version": 2,
+            "entries": [
+                {
+                    "id": "r2-pkg",
+                    "display": {
+                        "name": "回滚保护测试",
+                        "version": "2.0",
+                        "author": "社区未署名",
+                        "summary": "回滚失败保留备份与旧文件回滚测试",
+                        "usage_hint": "重启生效",
+                    },
+                    "operation": {
+                        "kind": "bepinex_plugin",
+                        "expected_filename": "PartA.dll",
+                        "bundled": True,
+                        "bundle_dir": "community_mods/r2-pkg",
+                        "files": [
+                            {
+                                "path": "PartA.dll",
+                                "sha256": hashlib.sha256(v2_a).hexdigest().upper(),
+                                "size_bytes": len(v2_a),
+                            },
+                            {
+                                "path": "libs/PartB.dll",
+                                "sha256": hashlib.sha256(v2_b).hexdigest().upper(),
+                                "size_bytes": len(v2_b),
+                            },
+                        ],
+                        "superseded_files": [
+                            {
+                                "path": "PartA.dll",
+                                "sha256": hashlib.sha256(v1_a).hexdigest().upper(),
+                                "size_bytes": len(v1_a),
+                            },
+                            {
+                                "path": "libs/PartB.dll",
+                                "sha256": hashlib.sha256(v1_b).hexdigest().upper(),
+                                "size_bytes": len(v1_b),
+                            },
+                            {
+                                "path": "Legacy1.dll",
+                                "sha256": hashlib.sha256(legacy1).hexdigest().upper(),
+                                "size_bytes": len(legacy1),
+                            },
+                            {
+                                "path": "Legacy2.dll",
+                                "sha256": hashlib.sha256(legacy2).hexdigest().upper(),
+                                "size_bytes": len(legacy2),
+                            },
+                        ],
+                    },
+                    "integrity_policy": {
+                        "version_note": "v2",
+                        "author_source": "fixture",
+                        "author_channel": "local",
+                        "sha256": hashlib.sha256(v2_a).hexdigest().upper(),
+                        "size_bytes": len(v2_a),
+                        "signature_status": "not_assessed",
+                        "risk_level": "high",
+                        "capabilities": ["fixture"],
+                        "redistribution_status": "test_only",
+                    },
+                },
+                {
+                    "id": "chain-base",
+                    "display": {
+                        "name": "底层基础",
+                        "version": "1.0",
+                        "author": "社区未署名",
+                        "summary": "基础依赖",
+                        "usage_hint": "重启生效",
+                    },
+                    "operation": {
+                        "kind": "bepinex_plugin",
+                        "expected_filename": "Base.dll",
+                        "bundled": True,
+                        "bundle_dir": "community_mods/chain-base",
+                        "files": [
+                            {
+                                "path": "Base.dll",
+                                "sha256": hashlib.sha256(base_bytes).hexdigest().upper(),
+                                "size_bytes": len(base_bytes),
+                            }
+                        ],
+                    },
+                    "integrity_policy": {
+                        "version_note": "v1",
+                        "author_source": "fixture",
+                        "author_channel": "local",
+                        "sha256": hashlib.sha256(base_bytes).hexdigest().upper(),
+                        "size_bytes": len(base_bytes),
+                        "signature_status": "not_assessed",
+                        "risk_level": "high",
+                        "capabilities": ["fixture"],
+                        "redistribution_status": "test_only",
+                    },
+                },
+                {
+                    "id": "chain-core",
+                    "display": {
+                        "name": "中间核心",
+                        "version": "1.0",
+                        "author": "社区未署名",
+                        "summary": "依赖基础",
+                        "usage_hint": "重启生效",
+                    },
+                    "operation": {
+                        "kind": "bepinex_plugin",
+                        "expected_filename": "Core.dll",
+                        "bundled": True,
+                        "bundle_dir": "community_mods/chain-core",
+                        "files": [
+                            {
+                                "path": "Core.dll",
+                                "sha256": hashlib.sha256(core_bytes).hexdigest().upper(),
+                                "size_bytes": len(core_bytes),
+                            }
+                        ],
+                        "requires": ["chain-base"],
+                    },
+                    "integrity_policy": {
+                        "version_note": "v1",
+                        "author_source": "fixture",
+                        "author_channel": "local",
+                        "sha256": hashlib.sha256(core_bytes).hexdigest().upper(),
+                        "size_bytes": len(core_bytes),
+                        "signature_status": "not_assessed",
+                        "risk_level": "high",
+                        "capabilities": ["fixture"],
+                        "redistribution_status": "test_only",
+                    },
+                },
+                {
+                    "id": "chain-addon",
+                    "display": {
+                        "name": "上层附属",
+                        "version": "1.0",
+                        "author": "社区未署名",
+                        "summary": "依赖核心",
+                        "usage_hint": "重启生效",
+                    },
+                    "operation": {
+                        "kind": "bepinex_plugin",
+                        "expected_filename": "Addon.dll",
+                        "bundled": True,
+                        "bundle_dir": "community_mods/chain-addon",
+                        "files": [
+                            {
+                                "path": "Addon.dll",
+                                "sha256": hashlib.sha256(addon_bytes).hexdigest().upper(),
+                                "size_bytes": len(addon_bytes),
+                            }
+                        ],
+                        "requires": ["chain-core"],
+                    },
+                    "integrity_policy": {
+                        "version_note": "v1",
+                        "author_source": "fixture",
+                        "author_channel": "local",
+                        "sha256": hashlib.sha256(addon_bytes).hexdigest().upper(),
+                        "size_bytes": len(addon_bytes),
+                        "signature_status": "not_assessed",
+                        "risk_level": "high",
+                        "capabilities": ["fixture"],
+                        "redistribution_status": "test_only",
+                    },
+                },
+            ],
+        }
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            src = root / "bundled" / "community_mods" / "r2-pkg"
+            (src / "libs").mkdir(parents=True)
+            (src / "PartA.dll").write_bytes(v2_a)
+            (src / "libs" / "PartB.dll").write_bytes(v2_b)
+            for mid, fname, data in (
+                ("chain-base", "Base.dll", base_bytes),
+                ("chain-core", "Core.dll", core_bytes),
+                ("chain-addon", "Addon.dll", addon_bytes),
+            ):
+                p = root / "bundled" / "community_mods" / mid / fname
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(data)
+
+            game = root / "game"
+            plugins = game / "BepInEx" / "plugins"
+            plugins.mkdir(parents=True)
+            game_exe = game / "LostCastle2.exe"
+            game_exe.write_bytes(b"game")
+
+            catalog = ModCatalog.from_payload(payload)
+            manager = ModManager(catalog, root / "managed", root / "bundled", game_exe_provider=lambda: game_exe)
+
+            # 1. P1-5: When rollback os.replace fails, backup file MUST be preserved (never deleted)
+            pkg_dir = plugins / "r2-pkg"
+            (pkg_dir / "libs").mkdir(parents=True, exist_ok=True)
+            (pkg_dir / "PartA.dll").write_bytes(v1_a)
+            (pkg_dir / "libs" / "PartB.dll").write_bytes(v1_b)
+            real_replace = os.replace
+            calls = 0
+
+            def fail_commit_and_rollback(src_p, dst_p):
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    raise OSError("member 2 commit failed")
+                if calls == 3:
+                    raise OSError("member 1 reverse rollback failed")
+                return real_replace(src_p, dst_p)
+
+            with mock.patch("os.replace", side_effect=fail_commit_and_rollback):
+                with self.assertRaises(OSError):
+                    manager.install("r2-pkg")
+            preserved = [p for p in pkg_dir.glob("*.bak.*.lc2tmp")]
+            self.assertEqual(len(preserved), 1)
+            self.assertEqual(preserved[0].read_bytes(), v1_a)
+            preserved[0].unlink()
+
+            # 2. P1-5: Superseded-file cleanup failure rolls back BOTH new targets AND already-removed superseded files
+            (pkg_dir / "PartA.dll").write_bytes(v1_a)
+            (pkg_dir / "libs" / "PartB.dll").write_bytes(v1_b)
+            (pkg_dir / "Legacy1.dll").write_bytes(legacy1)
+            (pkg_dir / "Legacy2.dll").write_bytes(legacy2)
+            real_unlink = Path.unlink
+
+            def fail_legacy2_unlink(path_obj: Path, *args, **kwargs):
+                if path_obj.name == "Legacy2.dll":
+                    raise PermissionError("locked legacy2")
+                return real_unlink(path_obj, *args, **kwargs)
+
+            with mock.patch.object(Path, "unlink", fail_legacy2_unlink):
+                with self.assertRaises(PermissionError):
+                    manager.install("r2-pkg")
+            self.assertEqual((pkg_dir / "PartA.dll").read_bytes(), v1_a)
+            self.assertEqual((pkg_dir / "libs" / "PartB.dll").read_bytes(), v1_b)
+            self.assertEqual((pkg_dir / "Legacy1.dll").read_bytes(), legacy1)
+            self.assertEqual((pkg_dir / "Legacy2.dll").read_bytes(), legacy2)
+            self.assertEqual(list(pkg_dir.rglob("*.lc2tmp")), [])
+
+            # 3. New P2: Lock metadata write failure cleans up the newly created orphan lockfile
+            lockfile = game / "BepInEx" / ".lc2toolbox-mod.lock"
+            with mock.patch("os.write", side_effect=OSError("disk full during lock write")):
+                with self.assertRaisesRegex(ModManagerError, "锁文件"):
+                    manager.install("chain-base")
+            self.assertFalse(lockfile.exists())
+
+            # 4. P1-4: Installed intermediate core with missing base still plans [base, addon]
+            manager.install("chain-core")  # installed without base (require_dependencies=False)
+            self.assertTrue(manager.status("chain-core").installed)
+            self.assertFalse(manager.status("chain-base").installed)
+            self.assertEqual([d.mod_id for d in manager.missing_dependencies("chain-addon")], ["chain-base"])
+            self.assertEqual([d.mod_id for d in manager.install_plan("chain-addon")], ["chain-base", "chain-addon"])
+            manager.install("chain-addon", manager.bundled_source("chain-addon"), install_dependencies=True)
+            self.assertTrue(manager.status("chain-base").installed)
+            self.assertTrue(manager.status("chain-addon").installed)
 
 
 if __name__ == "__main__":

@@ -179,7 +179,7 @@ def render_catalog(payload: Any) -> str:
 
 
 def prepare_catalog(source: Path) -> str:
-    payload = json.loads(source.read_text(encoding="utf-8"))
+    payload = json.loads(source.read_text(encoding="utf-8-sig"))
     return render_catalog(public_catalog_from_payload(payload))
 
 
@@ -187,7 +187,7 @@ def _write_or_check(path: Path, expected: str, *, check: bool) -> None:
     if check:
         if not path.is_file():
             raise PublicCatalogError(f"Public catalog is missing: {path}")
-        actual = path.read_text(encoding="utf-8")
+        actual = path.read_text(encoding="utf-8-sig")
         if actual != expected:
             raise PublicCatalogError(f"Public catalog is stale: {path}")
         validate_public_catalog(json.loads(actual))
