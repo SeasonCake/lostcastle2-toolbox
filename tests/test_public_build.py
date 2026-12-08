@@ -28,13 +28,13 @@ PUBLIC_RUNTIME_MANIFEST = (
 PUBLIC_RUNTIME_ROOT = PROJECT_ROOT / "third_party" / "lc2_public_runtime"
 
 PUBLIC_MOD_CATALOG_SHA256 = (
-    "9D26A668F18EF1A4FF1E53D9589D7E588CB18EB85DA3E4936D71D6357A528CB1"
+    "01941C51665E0A56D9645AFFB1CD3B3E953DCA63D1C0A31A529D7E61F7B0E9BA"
 )
 PUBLIC_COMMUNITY_CATALOG_SHA256 = (
     "040D0D17214C42E6C131E95009161E10F9AF023E263BEE35A6A6969B7DDB7874"
 )
 PUBLIC_RUNTIME_MANIFEST_SHA256 = (
-    "7AAFAF855E07945EDD5E8AE446EDCB12B04FE92D8D6AC5F01E2BAF23194C25DB"
+    "06AAA965450B0AC6388A6A9AEBCE84B058A33673A1F13BAE8942FC6C1A1444C0"
 )
 OFFICIAL_RUNTIME_SHA256 = (
     "BB1C510909B69522733791F3A0817A487379A52DA6468A492F1C9C19B3EC6F9A"
@@ -43,7 +43,7 @@ BRIDGE_SHA256 = (
     "CD36897B2FA5EC7518AAD602B7BF5EDB9A406E7C4230FFC7381B9EA4FE5D6083"
 )
 FEATURES_SHA256 = (
-    "137C49EC6D3CC761E031EFCE97050B2F694B88555CA0763F502022776FAD2B17"
+    "883B776D55FBD4FB5D8E2BEE0717115899932A57A88F73D09095FBCACAB9D3D3"
 )
 
 
@@ -77,7 +77,7 @@ class PublicBuildTests(unittest.TestCase):
 
     def test_public_build_uses_isolated_roots_and_an_explicit_allowlist(self) -> None:
         script = BUILD_SCRIPT.read_text(encoding="utf-8-sig")
-        self.assertIn("失落城堡2工具箱2.0.0-public-core", script)
+        self.assertIn("失落城堡2工具箱2.0.1-public-core", script)
         self.assertIn("$publicBuildParent = Join-Path $buildOutputRoot 'build'", script)
         self.assertIn(
             "$publicBuildRoot = Join-Path $publicBuildParent 'public-core'", script
@@ -112,6 +112,16 @@ class PublicBuildTests(unittest.TestCase):
         self.assertIn("FileVersion", script)
         self.assertIn("Fresh config directory is not empty", script)
         self.assertIn("Public distribution package must not contain exports", script)
+
+        community_script = (PROJECT_ROOT / "build.ps1").read_text(encoding="utf-8-sig")
+        self.assertIn("$appVersion = '2.0.1'", community_script)
+        self.assertIn("$featuresVersion = '2.0.1'", community_script)
+        self.assertIn("Retired crashing trainer binary must not be bundled", community_script)
+        self.assertNotIn("可选灵魂石修改器扩展包.zip", community_script)
+        community_pyinstaller = community_script.split("$pyInstallerArgs = @(", 1)[1].split(
+            "py -3 @pyInstallerArgs", 1
+        )[0]
+        self.assertNotIn("LostCastle2SoulStoneTrainer", community_pyinstaller)
 
     def test_public_readme_states_the_distribution_and_data_boundaries(self) -> None:
         text = PUBLIC_README.read_text(encoding="utf-8")
@@ -176,7 +186,7 @@ class PublicBuildTests(unittest.TestCase):
         self.assertEqual(runtime["bridge"]["size_bytes"], 104_448)
         self.assertIs(runtime["bridge"]["diagnostics_enabled"], False)
         self.assertEqual(runtime["features"]["sha256"], FEATURES_SHA256)
-        self.assertEqual(runtime["features"]["size_bytes"], 80_896)
+        self.assertEqual(runtime["features"]["size_bytes"], 118_784)
         lowered = [spec["path"].lower() for spec in runtime["runtime_files"]]
         for forbidden_prefix in (
             "bepinex/plugins/",
@@ -200,7 +210,7 @@ class PublicBuildTests(unittest.TestCase):
         self.assertEqual(sha256(runtime_archive), OFFICIAL_RUNTIME_SHA256)
         self.assertEqual(bridge.stat().st_size, 104_448)
         self.assertEqual(sha256(bridge), BRIDGE_SHA256)
-        self.assertEqual(features.stat().st_size, 80_896)
+        self.assertEqual(features.stat().st_size, 118_784)
         self.assertEqual(sha256(features), FEATURES_SHA256)
 
         powershell = shutil.which("pwsh") or shutil.which("powershell")
@@ -232,25 +242,23 @@ class PublicBuildTests(unittest.TestCase):
         self.assertIn('"runtime_members": 228', completed.stdout)
 
     def test_release_copy_has_no_internal_codenames_or_known_typos(self) -> None:
-        announcement = (PROJECT_ROOT / "package_assets" / "2.0.0群公告.txt").read_text(encoding="utf-8")
-        update_notes = (PROJECT_ROOT / "package_assets" / "2.0.0更新说明.txt").read_text(encoding="utf-8")
+        announcement = (PROJECT_ROOT / "package_assets" / "2.0.1群公告.txt").read_text(encoding="utf-8")
+        update_notes = (PROJECT_ROOT / "package_assets" / "2.0.1更新说明.txt").read_text(encoding="utf-8")
         readme_zh = (PROJECT_ROOT / "README.zh-CN.md").read_text(encoding="utf-8")
-        release_notes = (PROJECT_ROOT / "docs" / "LC2_2.0.0_RELEASE_NOTES.zh-CN.md").read_text(encoding="utf-8")
+        release_notes = (PROJECT_ROOT / "docs" / "LC2_2.0.1_RELEASE_NOTES.zh-CN.md").read_text(encoding="utf-8")
         for label, text in (
-            ("2.0.0群公告.txt", announcement),
-            ("2.0.0更新说明.txt", update_notes),
+            ("2.0.1群公告.txt", announcement),
+            ("2.0.1更新说明.txt", update_notes),
             ("README.zh-CN.md", readme_zh),
-            ("LC2_2.0.0_RELEASE_NOTES.zh-CN.md", release_notes),
+            ("LC2_2.0.1_RELEASE_NOTES.zh-CN.md", release_notes),
         ):
             with self.subTest(doc=label):
                 self.assertNotIn("Codex", text)
                 self.assertNotIn("pan.quark.cn", text)
                 self.assertNotIn("夸克", text)
-        self.assertIn("默认关闭", announcement)
-        self.assertIn("帧率解锁与画质优化", announcement)
-        self.assertIn("关闭垂直同步", update_notes)
-        self.assertIn("（与失落城堡2工具箱.exe 同级）", update_notes)
-        self.assertNotIn("（与 失落城堡2工具箱.exe 同级）", update_notes)
+        self.assertLessEqual(len(announcement), 380, f"2.0.1群公告.txt too long for QQ limit: {len(announcement)} chars")
+        self.assertIn("2.0.1", announcement)
+        self.assertIn("2.0.1", update_notes)
         self.assertIn("https://space.bilibili.com/88048665)", readme_zh)
         self.assertNotIn("https://space.bilibili.com/88048665?", readme_zh)
 

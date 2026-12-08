@@ -176,15 +176,41 @@ def clamped_library_column_widths(
     }
 
 
+def file_picker_filetypes(operation: Any) -> tuple[tuple[str, str], ...]:
+    """Return Windows file-dialog filter tuples for an unbundled MOD or external tool."""
+    if getattr(operation, "launchable", False):
+        return (
+            ("工具程序或扩展包", "*.exe *.zip"),
+            ("可执行程序", "*.exe"),
+            ("扩展包 ZIP", "*.zip"),
+            ("所有文件", "*.*"),
+        )
+    return (
+        ("MOD 文件", "*.dll *.zip *.7z *.rar"),
+        ("所有文件", "*.*"),
+    )
+
+
+def is_retired_soulstone_trainer(descriptor: Any) -> bool:
+    """Return True when descriptor is the deprecated external soul-stone-trainer."""
+    if getattr(descriptor, "mod_id", "") != "soul-stone-trainer":
+        return False
+    op = getattr(descriptor, "operation", None)
+    return bool(getattr(op, "is_outdated", False))
+
+
 def detail_action_plan(
     descriptor: Any,
     status: Any,
     *,
     busy: bool = False,
+    source_bundled: bool | None = None,
+    has_workshop_redirect: bool = False,
 ) -> dict[str, Any]:
     """Compute Halley's button hierarchy for a selected MOD: What -> Status -> Action.
 
-    - Uninstalled: emphasize primary Install.
+    - Retired soul-stone-trainer: redirect to native Soul Stone Workshop while keeping Delete enabled if installed.
+    - Uninstalled: emphasize primary Install (NEVER label as split addon pack when bundled!).
     - Installed + panel/external: emphasize primary Open Panel / Launch, demote Reinstall to secondary, fixed Uninstall.
     - Installed + passive plugin: hide primary open, Reinstall as secondary, fixed Uninstall.
     """
@@ -196,10 +222,32 @@ def detail_action_plan(
     installed = bool(getattr(status, "installed", False)) if status is not None else False
     present = bool(getattr(status, "present", False)) if status is not None else False
 
+    if is_retired_soulstone_trainer(descriptor):
+        return {
+            "primary_kind": "open_workshop" if has_workshop_redirect else None,
+            "primary_label": "前往内置「灵魂石工坊」" if has_workshop_redirect else "",
+            "primary_variant": "primary",
+            "primary_enabled": bool(has_workshop_redirect) and not busy,
+            "reinstall_visible": False,
+            "reinstall_label": "重新配置",
+            "reinstall_enabled": False,
+            "remove_label": "删除副本",
+            "remove_enabled": (installed or present) and not busy,
+        }
+
+    bundled_available = (
+        bool(source_bundled)
+        if source_bundled is not None
+        else bool(getattr(status, "source_bundled", False))
+    )
+
     if not installed and not present:
-        install_label = "一键安装" if is_plugin else "一键配置"
-        if getattr(op, "optional_addon_pack", False):
+        if busy:
+            install_label = "正在安装…" if is_plugin else "正在配置…"
+        elif getattr(op, "optional_addon_pack", False) and not bundled_available:
             install_label = "配置 / 选择扩展包"
+        else:
+            install_label = "一键安装" if is_plugin else "一键配置"
         return {
             "primary_kind": "install",
             "primary_label": install_label,
@@ -304,6 +352,7 @@ class ModCenterView(tk.Frame):
         runtime_manager: Any,
         user_mod_registry: Any = None,
         on_open_mod_panel: Callable[[str], Any] | None = None,
+        on_open_soulstone_workshop: Callable[[], Any] | None = None,
         on_import_user_mod: Callable[[], Any] | None = None,
         on_open_user_mod_dir: Callable[[], Any] | None = None,
         on_show_format_help: Callable[[], Any] | None = None,
@@ -321,6 +370,7 @@ class ModCenterView(tk.Frame):
         self.runtime_manager = runtime_manager
         self.user_mod_registry = user_mod_registry
         self.on_open_mod_panel = on_open_mod_panel
+        self.on_open_soulstone_workshop = on_open_soulstone_workshop
         self.on_import_user_mod = on_import_user_mod
         self.on_open_user_mod_dir = on_open_user_mod_dir
         self.on_show_format_help = on_show_format_help
@@ -342,7 +392,8 @@ class ModCenterView(tk.Frame):
         self._health_full_text = "BepInEx 运行环境体检中…"
         self._health_compact_text = "运行环境体检中…"
         self._status_cache: dict[str, ModStatus] = {}
-        self._mod_op_queue: queue.Queue[tuple[str, bool, str]] = queue.Queue()
+        self._mod_op_queue: queue.Queue[tuple[str, str, bool, str]] = queue.Queue()
+        self._lib_feedback: tuple[str, str, str] | None = None
         self._poll_job: str | None = None
 
         # Library state
@@ -1847,6 +1898,7 @@ class ModCenterView(tk.Frame):
         scroll.pack(side="right", fill="y")
         self.lib_tree.pack(side="left", fill="both", expand=True)
         self.lib_tree.bind("<<TreeviewSelect>>", self._on_library_selected)
+        self.lib_tree.bind("<Double-1>", self._on_library_double_click)
         self.lib_tree.bind("<Configure>", self._resize_library_columns)
         return frame
 
@@ -1897,6 +1949,20 @@ class ModCenterView(tk.Frame):
             font=font_spec("caption_bold", dpi=dpi, scale=scale),
         )
         self.lib_detail_warning.bind(
+            "<Configure>", lambda e: e.widget.configure(wraplength=max(160, e.width - 6))
+        )
+
+        # Inline action feedback line (shown only during/after install, cancel, or launch)
+        self.lib_detail_feedback = tk.Label(
+            detail,
+            text="",
+            bg=SURFACE,
+            fg=GREEN,
+            anchor="w",
+            justify="left",
+            font=font_spec("caption_bold", dpi=dpi, scale=scale),
+        )
+        self.lib_detail_feedback.bind(
             "<Configure>", lambda e: e.widget.configure(wraplength=max(160, e.width - 6))
         )
 
@@ -2109,12 +2175,21 @@ class ModCenterView(tk.Frame):
             hotkeys = " / ".join(getattr(desc.operation, "hotkeys", ()) or ()) or "—"
             author = normalize_display_author(desc.display.author)
 
+            is_bundled = (
+                bool(st.source_bundled)
+                if st is not None
+                else (self.mod_manager.bundled_source(desc.mod_id) is not None)
+            )
             role = getattr(desc.operation, "suite_role", None)
             if role == "core":
                 display_name = f"◆ [核心] {desc.display.name}"
             elif role == "addon":
                 display_name = f"   └ [扩展] {desc.display.name}"
-            elif getattr(desc.operation, "optional_addon_pack", False):
+            elif (
+                getattr(desc.operation, "optional_addon_pack", False)
+                and not is_bundled
+                and not (st is not None and st.installed)
+            ):
                 display_name = f"◇ {desc.display.name}"
             else:
                 display_name = desc.display.name
@@ -2156,11 +2231,28 @@ class ModCenterView(tk.Frame):
         self._library_selected_id = sel[0] if sel else None
         self._update_library_detail()
 
+    def _on_library_double_click(self, event: Any) -> None:
+        region = self.lib_tree.identify_region(event.x, event.y)
+        if region not in {"tree", "cell"}:
+            return
+        row_id = self.lib_tree.identify_row(event.y)
+        if not row_id:
+            return
+        self._library_selected_id = row_id
+        self.lib_tree.selection_set(row_id)
+        self._update_library_detail()
+        self._run_primary_mod_action(row_id, "library")
+
+    def _set_library_feedback(self, mod_id: str | None, text: str, color: str = GREEN) -> None:
+        self._lib_feedback = (mod_id, text, color) if (mod_id and text) else None
+        self._update_library_detail()
+
     def _update_library_detail(self) -> None:
         mod_id = self._library_selected_id
         for pill in (self.lib_detail_compat_pill, self.lib_detail_suite_pill, self.lib_detail_hotkey_pill):
             pill.pack_forget()
         self.lib_detail_warning.pack_forget()
+        self.lib_detail_feedback.pack_forget()
         self.lib_usage_group.pack_forget()
 
         if mod_id is None:
@@ -2175,9 +2267,16 @@ class ModCenterView(tk.Frame):
 
         desc = self.mod_manager.descriptor(mod_id)
         st = self._status_cache.get(mod_id) or self.mod_manager.status(mod_id)
+        is_bundled = self.mod_manager.bundled_source(mod_id) is not None
+        is_split_unbundled = (
+            bool(getattr(desc.operation, "optional_addon_pack", False))
+            and not is_bundled
+            and not st.installed
+        )
         st_label, st_kind = self._mod_status_badge(desc, st)
         if self._busy:
-            st_label, st_kind = "操作中…", "warn"
+            st_label = "安装中…" if desc.operation.is_game_plugin else "配置中…"
+            st_kind = "warn"
 
         self.lib_detail_title.configure(text=f"{desc.display.name}  v{desc.display.version}")
         self.lib_detail_status_pill.set_status(st_label, st_kind)
@@ -2187,15 +2286,19 @@ class ModCenterView(tk.Frame):
         self.lib_detail_compat_pill.set_status(c_label, c_kind)
         self.lib_detail_compat_pill.pack(side="left", padx=(0, 6))
 
-        # Suite / optional pack badge
+        # Suite / optional pack badge (NEVER show split-addon pill when bundled source is present!)
         role = getattr(desc.operation, "suite_role", None)
-        if role == "core":
+        retired_trainer = is_retired_soulstone_trainer(desc)
+        if retired_trainer:
+            self.lib_detail_suite_pill.set_status("已内置替代 · 推荐工坊", "accent")
+            self.lib_detail_suite_pill.pack(side="left", padx=(0, 6))
+        elif role == "core":
             self.lib_detail_suite_pill.set_status("套件核心", "info")
             self.lib_detail_suite_pill.pack(side="left", padx=(0, 6))
         elif role == "addon":
             self.lib_detail_suite_pill.set_status("套件扩展", "info")
             self.lib_detail_suite_pill.pack(side="left", padx=(0, 6))
-        elif getattr(desc.operation, "optional_addon_pack", False):
+        elif is_split_unbundled:
             self.lib_detail_suite_pill.set_status("可选独立扩展包", "warn")
             self.lib_detail_suite_pill.pack(side="left", padx=(0, 6))
 
@@ -2216,7 +2319,13 @@ class ModCenterView(tk.Frame):
 
         # Warnings (outdated reason, hotkey conflict details, missing dependencies, suite alignment)
         warnings: list[str] = []
-        if getattr(desc.operation, "is_outdated", False):
+        if retired_trainer:
+            reason = (
+                getattr(desc.operation, "compat_reason", "")
+                or "旧版第三方工具存在闪退缺陷；请改用工具箱内置「配装助手 → 灵魂石工坊」。"
+            )
+            warnings.append(f"已停用提示：{reason}")
+        elif getattr(desc.operation, "is_outdated", False):
             reason = getattr(desc.operation, "compat_reason", "") or "与当前游戏版本不兼容，建议暂不安装。"
             warnings.append(f"不兼容说明：{reason}")
         if conflicts:
@@ -2228,8 +2337,8 @@ class ModCenterView(tk.Frame):
             warnings.append(f"依赖提示：安装时将自动提示并先安装前置核心「{dep_names}」。")
         if getattr(desc.operation, "suite_id", None) == "hex-body":
             warnings.append("联机提示：海克斯锻体套件需房主与客机保持相同版本。")
-        if getattr(desc.operation, "optional_addon_pack", False) and self.mod_manager.bundled_source(mod_id) is None and not st.installed:
-            warnings.append("瘦身提示：本工具已拆分为独立可选扩展包，请解压扩展包或点击右侧选择原文件配置。")
+        if is_split_unbundled:
+            warnings.append("提示：当前包未内置此工具，可下载群分享完整版，或点右侧选择 .exe / 扩展包 .zip 配置。")
 
         if warnings:
             self.lib_detail_warning.configure(
@@ -2238,13 +2347,23 @@ class ModCenterView(tk.Frame):
             )
             self.lib_detail_warning.pack(fill="x", pady=(3, 0), before=self._lib_summary_actions_row)
 
+        if self._lib_feedback is not None and self._lib_feedback[0] == mod_id:
+            self.lib_detail_feedback.configure(text=self._lib_feedback[1], fg=self._lib_feedback[2])
+            self.lib_detail_feedback.pack(fill="x", pady=(3, 0), before=self._lib_summary_actions_row)
+
         if desc.display.usage_hint:
             self.lib_detail_usage.configure(text=desc.display.usage_hint)
             self.lib_usage_group.set_expanded(False)
             self.lib_usage_group.pack(fill="x", pady=(3, 0), before=self._lib_summary_actions_row)
 
         # Apply Halley's Button Hierarchy
-        plan = detail_action_plan(desc, st, busy=self._busy)
+        plan = detail_action_plan(
+            desc,
+            st,
+            busy=self._busy,
+            source_bundled=is_bundled,
+            has_workshop_redirect=self.on_open_soulstone_workshop is not None,
+        )
         self.lib_btn_remove.configure(
             text=plan["remove_label"],
             state="normal" if plan["remove_enabled"] else "disabled",
@@ -2405,6 +2524,7 @@ class ModCenterView(tk.Frame):
         scroll.pack(side="right", fill="y")
         self.user_tree.pack(side="left", fill="both", expand=True)
         self.user_tree.bind("<<TreeviewSelect>>", self._on_user_selected)
+        self.user_tree.bind("<Double-1>", self._on_user_double_click)
         self.user_tree.bind("<Configure>", self._resize_user_columns)
         return frame
 
@@ -2516,6 +2636,18 @@ class ModCenterView(tk.Frame):
         self._user_selected_id = sel[0] if sel else None
         self._update_user_detail()
 
+    def _on_user_double_click(self, event: Any) -> None:
+        region = self.user_tree.identify_region(event.x, event.y)
+        if region not in {"tree", "cell"}:
+            return
+        row_id = self.user_tree.identify_row(event.y)
+        if not row_id:
+            return
+        self._user_selected_id = row_id
+        self.user_tree.selection_set(row_id)
+        self._update_user_detail()
+        self._run_primary_mod_action(row_id, "user")
+
     def _update_user_detail(self) -> None:
         mod_id = self._user_selected_id
         self.user_detail_precheck.pack_forget()
@@ -2543,7 +2675,8 @@ class ModCenterView(tk.Frame):
             self.user_detail_precheck.configure(text="静态预检提示：" + "；".join(pre_warns))
             self.user_detail_precheck.pack(fill="x", pady=(4, 0))
 
-        plan = detail_action_plan(desc, st, busy=self._busy)
+        is_bundled = self.mod_manager.bundled_source(mod_id) is not None
+        plan = detail_action_plan(desc, st, busy=self._busy, source_bundled=is_bundled)
         self.user_btn_remove.configure(
             text=plan["remove_label"], state="normal" if plan["remove_enabled"] else "disabled"
         )
@@ -2567,39 +2700,113 @@ class ModCenterView(tk.Frame):
     # MOD actions (install / dependencies / open panel / uninstall)
     # ------------------------------------------------------------------
 
-    def _run_primary_mod_action(self, mod_id: str, _origin: str) -> None:
+    def _launch_or_open_mod(self, mod_id: str, kind: str) -> None:
         desc = self.mod_manager.descriptor(mod_id)
-        st = self._status_cache.get(mod_id) or self.mod_manager.status(mod_id)
-        plan = detail_action_plan(desc, st, busy=self._busy)
-        kind = plan["primary_kind"]
-        if kind == "install":
-            self._install_mod(mod_id)
-        elif kind in {"open_panel", "launch"}:
+        try:
             if self.on_open_mod_panel is not None:
                 self.on_open_mod_panel(mod_id)
             elif kind == "launch":
+                self.mod_manager.launch(mod_id)
+        except Exception as error:
+            msg = self._friendly_mod_error(error)
+            self._set_library_feedback(mod_id, f"启动失败：{msg}", RED)
+            messagebox.showerror("启动失败", msg, parent=self.winfo_toplevel())
+            return
+        if kind == "launch":
+            self._emit_status(f"已触发启动「{desc.display.name}」。")
+
+    def _run_primary_mod_action(self, mod_id: str, _origin: str) -> None:
+        if self._busy:
+            self._set_library_feedback(mod_id, "正在执行上一项操作，请稍候…", AMBER)
+            self._emit_status("正在执行上一项操作，请稍候…")
+            return
+        desc = self.mod_manager.descriptor(mod_id)
+        try:
+            st = self.mod_manager.status(mod_id)
+            self._status_cache[mod_id] = st
+        except Exception:
+            st = self._status_cache.get(mod_id)
+        is_bundled = self.mod_manager.bundled_source(mod_id) is not None
+        plan = detail_action_plan(
+            desc,
+            st,
+            busy=self._busy,
+            source_bundled=is_bundled,
+            has_workshop_redirect=self.on_open_soulstone_workshop is not None,
+        )
+        kind = plan["primary_kind"]
+        if kind is None or not plan["primary_enabled"]:
+            return
+        if kind == "open_workshop":
+            if self.on_open_soulstone_workshop is not None:
                 try:
-                    self.mod_manager.launch(mod_id)
+                    self.on_open_soulstone_workshop()
                 except Exception as error:
-                    messagebox.showerror("启动失败", str(error), parent=self.winfo_toplevel())
+                    msg = self._friendly_mod_error(error)
+                    self._set_library_feedback(mod_id, f"无法打开灵魂石工坊：{msg}", RED)
+                    messagebox.showerror("无法跳转", msg, parent=self.winfo_toplevel())
+            return
+        if kind == "install":
+            self._install_mod(mod_id)
+        elif kind in {"open_panel", "launch"}:
+            self._launch_or_open_mod(mod_id, kind)
+
+    def _prompt_unbundled_source(self, desc: ModDescriptor, *, is_dependency: bool = False) -> Path | None:
+        """Explain why a file is needed before opening the Windows file picker (never pop abruptly!)."""
+        op = desc.operation
+        if not is_dependency:
+            if op.launchable:
+                title = "未内置该工具"
+                body = (
+                    f"当前安装包未内置「{desc.display.name} v{desc.display.version}」。\n\n"
+                    "请下载群分享完整版直接一键配置，\n"
+                    f"或点「是」手动选择已下载的 .exe 程序（{op.expected_filename}）或扩展包 .zip 文件。"
+                )
+            else:
+                title = "未内置该 MOD 文件"
+                body = (
+                    f"当前安装包未内置「{desc.display.name} v{desc.display.version}」。\n\n"
+                    "请下载群分享完整版，\n"
+                    f"或点「是」手动选择已下载的 {op.expected_filename} 或对应压缩包（.zip / .7z / .rar）。"
+                )
+            if not messagebox.askyesno(title, body, parent=self.winfo_toplevel()):
+                action_word = "安装" if op.is_game_plugin else "配置"
+                cancel_msg = f"已取消{action_word}「{desc.display.name}」。"
+                self._set_library_feedback(desc.mod_id, cancel_msg, MUTED)
+                self._emit_status(cancel_msg)
+                return None
+
+        picker_title = (
+            f"选择前置核心 {desc.display.name} {desc.display.version}"
+            if is_dependency
+            else f"选择 {desc.display.name} {desc.display.version}"
+        )
+        chosen = filedialog.askopenfilename(
+            parent=self.winfo_toplevel(),
+            title=picker_title,
+            filetypes=file_picker_filetypes(op),
+        )
+        if not chosen:
+            if not is_dependency:
+                action_word = "安装" if op.is_game_plugin else "配置"
+                cancel_msg = f"未选择文件，已取消{action_word}「{desc.display.name}」。"
+                self._set_library_feedback(desc.mod_id, cancel_msg, MUTED)
+                self._emit_status(cancel_msg)
+            return None
+        return Path(chosen)
 
     def _install_mod(self, mod_id: str) -> None:
         if self._busy:
+            self._set_library_feedback(mod_id, "正在执行上一项操作，请稍候…", AMBER)
             return
         desc = self.mod_manager.descriptor(mod_id)
         # Keep explicit_source=None for bundled MODs so ModManager resolves target & prerequisites cleanly
         bundled_src = self.mod_manager.bundled_source(mod_id)
         explicit_source: Path | None = None
         if bundled_src is None:
-            patterns = "*.exe" if desc.operation.launchable else "*.dll *.zip *.7z *.rar"
-            chosen = filedialog.askopenfilename(
-                parent=self.winfo_toplevel(),
-                title=f"选择 {desc.display.name} {desc.display.version}",
-                filetypes=(("MOD 文件", patterns), ("所有文件", "*.*")),
-            )
-            if not chosen:
+            explicit_source = self._prompt_unbundled_source(desc, is_dependency=False)
+            if explicit_source is None:
                 return
-            explicit_source = Path(chosen)
 
         install_deps = False
         dep_explicit_sources: list[tuple[str, Path]] = []
@@ -2628,15 +2835,10 @@ class ModCenterView(tk.Frame):
             )
             for dep in plan_entries:
                 if self.mod_manager.bundled_source(dep.mod_id) is None:
-                    dep_patterns = "*.exe" if dep.operation.launchable else "*.dll *.zip *.7z *.rar"
-                    dep_chosen = filedialog.askopenfilename(
-                        parent=self.winfo_toplevel(),
-                        title=f"选择前置核心 {dep.display.name} {dep.display.version}",
-                        filetypes=(("MOD 文件", dep_patterns), ("所有文件", "*.*")),
-                    )
-                    if not dep_chosen:
+                    dep_chosen = self._prompt_unbundled_source(dep, is_dependency=True)
+                    if dep_chosen is None:
                         return
-                    dep_explicit_sources.append((dep.mod_id, Path(dep_chosen)))
+                    dep_explicit_sources.append((dep.mod_id, dep_chosen))
         elif desc.operation.is_game_plugin:
             if not messagebox.askyesno(
                 "安装游戏插件",
@@ -2650,6 +2852,13 @@ class ModCenterView(tk.Frame):
                 return
 
         self._busy = True
+        busy_msg = (
+            f"正在安装并校验「{desc.display.name}」，请稍候…"
+            if desc.operation.is_game_plugin
+            else f"正在配置并校验「{desc.display.name}」，请稍候…"
+        )
+        self._lib_feedback = (mod_id, busy_msg, AMBER)
+        self._emit_status(busy_msg)
         self._update_library_detail()
         self._update_user_detail()
 
@@ -2682,14 +2891,15 @@ class ModCenterView(tk.Frame):
                 if not self.mod_manager.status(mod_id).installed:
                     raise ModManagerError(f"「{desc.display.name}」安装后校验未通过。")
             except Exception as error:
-                self._mod_op_queue.put(("install", False, self._friendly_mod_error(error)))
+                self._mod_op_queue.put(("install", mod_id, False, self._friendly_mod_error(error)))
             else:
-                done_msg = (
-                    f"「{desc.display.name}」及前置核心已安装。"
-                    if install_deps
-                    else f"「{desc.display.name}」已安装。"
-                )
-                self._mod_op_queue.put(("install", True, done_msg))
+                if desc.operation.launchable:
+                    done_msg = f"「{desc.display.name}」已配置就绪，点击「启动工具」即可运行。"
+                elif install_deps:
+                    done_msg = f"「{desc.display.name}」及前置核心已安装。"
+                else:
+                    done_msg = f"「{desc.display.name}」已安装。"
+                self._mod_op_queue.put(("install", mod_id, True, done_msg))
 
         threading.Thread(target=worker, name="LC2ModCenterInstall", daemon=True).start()
 
@@ -2713,11 +2923,13 @@ class ModCenterView(tk.Frame):
         except Exception as error:
             messagebox.showerror("卸载失败", self._friendly_mod_error(error), parent=self.winfo_toplevel())
             return
+        done_msg = f"已卸载「{desc.display.name}」。" if is_plugin else f"已删除「{desc.display.name}」的本地副本。"
+        self._lib_feedback = (mod_id, done_msg, MUTED)
         self._refresh_mod_statuses_sync()
         self._refresh_tab_badges()
         self._populate_library_tree()
         self._populate_user_tree()
-        self._emit_status(f"已卸载「{desc.display.name}」。")
+        self._emit_status(done_msg)
         if self.on_after_mod_change is not None:
             self.on_after_mod_change()
 
@@ -2836,8 +3048,9 @@ class ModCenterView(tk.Frame):
 
         try:
             while True:
-                _op, ok, msg = self._mod_op_queue.get_nowait()
+                op, op_mod_id, ok, msg = self._mod_op_queue.get_nowait()
                 self._busy = False
+                self._lib_feedback = (op_mod_id, msg, GREEN if ok else RED)
                 self._refresh_mod_statuses_sync()
                 self._refresh_tab_badges()
                 self._populate_library_tree()
@@ -2846,6 +3059,18 @@ class ModCenterView(tk.Frame):
                 if ok:
                     if self.on_after_mod_change is not None:
                         self.on_after_mod_change()
+                    if op == "install":
+                        try:
+                            done_desc = self.mod_manager.descriptor(op_mod_id)
+                        except Exception:
+                            done_desc = None
+                        if done_desc is not None and getattr(done_desc.operation, "launchable", False):
+                            if messagebox.askyesno(
+                                "配置完成",
+                                f"「{done_desc.display.name}」已配置完成并校验通过。\n\n是否立即启动工具？",
+                                parent=self.winfo_toplevel(),
+                            ):
+                                self._launch_or_open_mod(op_mod_id, "launch")
                 else:
                     messagebox.showerror("操作失败", msg, parent=self.winfo_toplevel())
         except queue.Empty:
@@ -2861,5 +3086,7 @@ __all__ = [
     "classify_mod_origin",
     "compat_badge_info",
     "detail_action_plan",
+    "file_picker_filetypes",
+    "is_retired_soulstone_trainer",
     "sort_library_entries_grouped",
 ]

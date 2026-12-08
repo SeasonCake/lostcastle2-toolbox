@@ -97,7 +97,7 @@ from toolbox.windows_windowing import (
 
 
 APP_NAME = "失落城堡2工具箱"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 APP_USER_MODEL_ID = "SeasonCake.LostCastle2Toolbox"
 STEAM_APP_ID = "2445690"
 DEFAULT_GAME_EXE = Path(
@@ -1645,6 +1645,30 @@ def is_exact_game_process_running(game_exe: Path) -> bool:
                 observed = _process_executable_path(int(entry.th32ProcessID))
                 if observed is None or str(observed).casefold() == expected:
                     return True
+            if not kernel32.Process32NextW(snapshot, ctypes.byref(entry)):
+                break
+    finally:
+        kernel32.CloseHandle(snapshot)
+    return False
+
+
+def is_any_game_process_running() -> bool | None:
+    """Fail-closed probe checking whether ANY LostCastle2.exe instance is running.
+
+    Returns ``True`` if any matching process exists, ``False`` only when Toolhelp32
+    enumeration completes with zero matches, and ``None`` on enumeration failure.
+    """
+    snapshot = kernel32.CreateToolhelp32Snapshot(0x00000002, 0)
+    if snapshot in (0, ctypes.c_void_p(-1).value):
+        return None
+    entry = ProcessEntry32W()
+    entry.dwSize = ctypes.sizeof(ProcessEntry32W)
+    try:
+        if not kernel32.Process32FirstW(snapshot, ctypes.byref(entry)):
+            return None
+        while True:
+            if entry.szExeFile.casefold() == "lostcastle2.exe":
+                return True
             if not kernel32.Process32NextW(snapshot, ctypes.byref(entry)):
                 break
     finally:
@@ -4199,6 +4223,7 @@ def main(argv: list[str] | None = None, *, support_exporter: SupportDiagnostics 
             else GameFeatureService(
                 lambda: resolve_game_exe(keyboard_app.settings.get("game_path")),
                 presets_path=CONFIG_DIR / "loadout_presets.json",
+                game_running_provider=is_any_game_process_running,
             )
         ),
         "display_dpi_override": (

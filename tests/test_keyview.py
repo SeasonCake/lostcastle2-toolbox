@@ -304,9 +304,10 @@ class KeyViewTests(unittest.TestCase):
             "verify_packaged_runtime.py --package $packageRoot",
             build_source,
         )
-        self.assertIn('"失落城堡2工具箱2.0.0-诊断候选-r$CandidateRevision"', build_source)
+        self.assertIn(f"$appVersion = '{keyview.APP_VERSION}'", build_source)
+        self.assertIn('"失落城堡2工具箱$appVersion-诊断候选-r$CandidateRevision"', build_source)
         self.assertIn("[int]$CandidateRevision = 1", build_source)
-        self.assertIn("失落城堡2工具箱2.0.0-实时数值监测+一键MOD安装", build_source)
+        self.assertIn('"失落城堡2工具箱$appVersion-实时数值监测+一键MOD安装"', build_source)
 
     def test_app_window_uses_the_packaged_toolbox_icon(self) -> None:
         root = mock.Mock()
@@ -982,8 +983,8 @@ class KeyViewTests(unittest.TestCase):
             result = keyview.resolve_game_exe(missing)
         self.assertIsNone(result)
 
-    def test_app_version_is_2_0_0_and_corrupt_settings_quarantined_and_sanitized(self) -> None:
-        self.assertEqual(keyview.APP_VERSION, "2.0.0")
+    def test_app_version_is_2_0_1_and_corrupt_settings_quarantined_and_sanitized(self) -> None:
+        self.assertEqual(keyview.APP_VERSION, "2.0.1")
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
             corrupt_path = root / "settings.json"
@@ -1137,7 +1138,7 @@ class KeyViewTests(unittest.TestCase):
             self.assertIsNotNone(log_path)
             assert log_path is not None
             text = log_path.read_text(encoding="utf-8")
-            self.assertIn("2.0.0", text)
+            self.assertIn(keyview.APP_VERSION, text)
             self.assertIn("RuntimeError: boom", text)
 
     def test_p2_3_load_settings_handles_non_finite_json_floats_without_overflow(self) -> None:
@@ -1193,6 +1194,12 @@ class KeyViewTests(unittest.TestCase):
                     root.destroy()
                 except Exception:
                     pass
+
+    def test_is_any_game_process_running_fails_closed_and_wired_into_game_features(self) -> None:
+        with mock.patch.object(keyview.kernel32, "CreateToolhelp32Snapshot", return_value=0):
+            self.assertIsNone(keyview.is_any_game_process_running())
+        main_source = inspect.getsource(keyview.main)
+        self.assertIn("game_running_provider=is_any_game_process_running", main_source)
 
 
 if __name__ == "__main__":

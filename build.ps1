@@ -5,24 +5,17 @@
     [string]$DotNetPath = '',
     [ValidateRange(1, 999)]
     [int]$CandidateRevision = 1,
-    [string]$OutputRoot = '',
-    [bool]$SplitOptionalTrainer = $true
+    [string]$OutputRoot = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location -LiteralPath $projectRoot
 
-$appVersion = '2.0.0'
+$appVersion = '2.0.1'
 $bridgeVersion = '2.0.0'
-$featuresVersion = '2.0.0'
+$featuresVersion = '2.0.1'
 $bepInExVersion = '6.0.0-be.791'
-
-$effectiveSplitTrainer = if ($PSBoundParameters.ContainsKey('SplitOptionalTrainer')) {
-    $SplitOptionalTrainer
-} else {
-    $BuildProfile -eq 'Distribution'
-}
 
 function Write-Utf8NoBom {
     param(
@@ -80,9 +73,10 @@ if (-not [string]::IsNullOrWhiteSpace($OutputRoot)) {
     }
 }
 
-$trainerPath = Join-Path $projectRoot 'third_party\LostCastle2SoulStoneTrainer v1.2.exe'
-$trainerSha256 = '025FB6CD01E79F9F2D8018BA9BF4FF592DE43EF2A7EDFD2E7A22F3C1842DF645'
-$trainerSizeBytes = 72428059L
+# Retired in v2.0.1: LostCastle2SoulStoneTrainer v1.2.exe is replaced by the native MIT
+# Soul Stone Workshop in LC2ToolboxFeatures 2.0.1 and is no longer required or bundled
+# (any local historical file under third_party\ is left untouched on disk).
+$retiredTrainerFilename = 'LostCastle2SoulStoneTrainer v1.2.exe'
 $goldEditorPath = Join-Path $projectRoot 'third_party\LC2GoldFree.dll'
 $goldEditorSha256 = 'BB6FF96AA4AF9BB3521ED93C3A5582E48D5D9CB8C7BAAF5291FA4C3E57647B56'
 $communityModsPath = Join-Path $projectRoot 'third_party\community_mods'
@@ -94,21 +88,6 @@ $supportAssetsPath = Join-Path $projectRoot 'package_assets\赞助与投喂'
 $sevenZipPath = Join-Path $projectRoot 'third_party\7zip'
 $sevenZipExeSha256 = '4CD7D776C686427226A151789D2D61F0B2ED2C392148CC4E69C0238362FAFECF'
 $sevenZipDllSha256 = '5BD20FB38499D95C39594F41D4781B6181B3304B7F1F4D06B0182F514E7EAA74'
-
-# Trainer binary is required either for bundling (-SplitOptionalTrainer:$false)
-# or for emitting the optional companion ZIP in Distribution builds.
-$trainerPresent = Test-Path -LiteralPath $trainerPath -PathType Leaf
-if (-not $effectiveSplitTrainer -or $BuildProfile -eq 'Distribution') {
-    if (-not $trainerPresent) {
-        throw 'Missing third-party trainer source (required for bundling or companion pack).'
-    }
-    if ((Get-Item -LiteralPath $trainerPath).Length -ne $trainerSizeBytes) {
-        throw 'Bundled third-party trainer size mismatch.'
-    }
-    if ((Get-UpperSha256 $trainerPath) -ne $trainerSha256) {
-        throw 'Bundled third-party trainer SHA-256 mismatch.'
-    }
-}
 
 if (-not (Test-Path -LiteralPath $goldEditorPath -PathType Leaf)) {
     throw 'Missing bundled gold editor source.'
@@ -429,12 +408,9 @@ $pyInstallerArgs = @(
     '--add-data', "$goldEditorPath;third_party",
     '--add-data', "$communityModsPath;third_party/community_mods",
     '--add-data', "$stagedRuntimeBundlePath;third_party/lc2_runtime",
-    '--add-data', "$sevenZipPath;third_party/7zip"
+    '--add-data', "$sevenZipPath;third_party/7zip",
+    (Join-Path $projectRoot 'keyview.py')
 )
-if (-not $effectiveSplitTrainer) {
-    $pyInstallerArgs += @('--add-data', "$trainerPath;third_party")
-}
-$pyInstallerArgs += (Join-Path $projectRoot 'keyview.py')
 
 py -3 @pyInstallerArgs
 if ($LASTEXITCODE -ne 0) {
@@ -443,9 +419,9 @@ if ($LASTEXITCODE -ne 0) {
 
 $packageParent = Join-Path $buildOutputRoot 'package'
 $packageName = if ($BuildProfile -eq 'Diagnostic') {
-    "失落城堡2工具箱2.0.0-诊断候选-r$CandidateRevision"
+    "失落城堡2工具箱$appVersion-诊断候选-r$CandidateRevision"
 } else {
-    '失落城堡2工具箱2.0.0-实时数值监测+一键MOD安装'
+    "失落城堡2工具箱$appVersion-实时数值监测+一键MOD安装"
 }
 $packageRoot = Join-Path $packageParent $packageName
 if (Test-Path -LiteralPath $packageRoot) {
@@ -470,8 +446,8 @@ foreach ($directory in @($packageRoot, $packageConfig, $packageModules, $package
 $runtimeRoot = Join-Path $buildOutputRoot 'dist\失落城堡2工具箱'
 Get-ChildItem -LiteralPath $runtimeRoot -Force | Copy-Item -Destination $packageRoot -Recurse -Force
 Copy-Item -LiteralPath '.\package_assets\使用说明.txt' -Destination $packageRoot -Force
-Copy-Item -LiteralPath '.\package_assets\2.0.0更新说明.txt' -Destination (Join-Path $packageRoot '更新说明.txt') -Force
-Copy-Item -LiteralPath '.\package_assets\2.0.0群公告.txt' -Destination (Join-Path $packageRoot '群公告.txt') -Force
+Copy-Item -LiteralPath ".\package_assets\${appVersion}更新说明.txt" -Destination (Join-Path $packageRoot '更新说明.txt') -Force
+Copy-Item -LiteralPath ".\package_assets\${appVersion}群公告.txt" -Destination (Join-Path $packageRoot '群公告.txt') -Force
 if ($diagnosticsExpected) {
     $diagNotice = @"
 失落城堡2工具箱 $appVersion-r$CandidateRevision · 诊断内测版
@@ -496,11 +472,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $packageRoot 'LICENSE') -PathType Le
     -not (Test-Path -LiteralPath (Join-Path $packageRoot 'THIRD_PARTY_NOTICES.md') -PathType Leaf)) {
     throw 'Packaged license or third-party notices are missing.'
 }
-if ($effectiveSplitTrainer) {
-    $unexpectedTrainer = Join-Path $packageRoot '_internal\third_party\LostCastle2SoulStoneTrainer v1.2.exe'
-    if (Test-Path -LiteralPath $unexpectedTrainer) {
-        throw 'Split-trainer slim package unexpectedly contains LostCastle2SoulStoneTrainer v1.2.exe.'
-    }
+$unexpectedRetiredTrainer = Join-Path $packageRoot "_internal\third_party\$retiredTrainerFilename"
+if (Test-Path -LiteralPath $unexpectedRetiredTrainer) {
+    throw "Retired crashing trainer binary must not be bundled in package: $unexpectedRetiredTrainer"
 }
 
 py -3 .\tools\verify_packaged_runtime.py --package $packageRoot
@@ -508,7 +482,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "Packaged runtime/profile verification failed with exit code $LASTEXITCODE."
 }
 
-if ($BuildProfile -eq 'Distribution' -and $effectiveSplitTrainer) {
+if ($BuildProfile -eq 'Distribution') {
     $shareDir = Join-Path $packageParent "失落城堡2工具箱$appVersion-群分享"
     if (Test-Path -LiteralPath $shareDir) {
         $resolvedShareDir = (Resolve-Path -LiteralPath $shareDir).Path
@@ -523,46 +497,10 @@ if ($BuildProfile -eq 'Distribution' -and $effectiveSplitTrainer) {
     $mainZipPath = Join-Path $shareDir $mainZipName
     New-ZipFromDirectory -SourceDir $packageRoot -DestinationZip $mainZipPath -IncludeBaseDirectory
 
-    $companionStageRoot = Join-Path $profileStageRoot 'optional-trainer-companion'
-    if (Test-Path -LiteralPath $companionStageRoot) {
-        Remove-Item -LiteralPath $companionStageRoot -Recurse -Force
-    }
-    $companionThirdPartyDir = Join-Path $companionStageRoot '_internal\third_party'
-    New-Item -ItemType Directory -Path $companionThirdPartyDir -Force | Out-Null
-    Copy-Item -LiteralPath $trainerPath -Destination (Join-Path $companionThirdPartyDir 'LostCastle2SoulStoneTrainer v1.2.exe') -Force
-    $companionReadme = @"
-失落城堡2工具箱 $appVersion · 可选灵魂石修改器扩展包（约 72 MB）
-
-本扩展包包含：
-- _internal\third_party\LostCastle2SoulStoneTrainer v1.2.exe（作者：恨你不见）
-
-为什么拆分为可选包？
-主工具箱已内置 2.0 精选 MOD 库、内置血条/画质/视野模块与 BepInEx 6.0.0-be.791，拆出 72 MB 修改器后主包约 70 MB，更便于群文件下载与保存。
-
-一步安装方法（任选其一）：
-1. 推荐：将本压缩包直接解压到“失落城堡2工具箱$appVersion-实时数值监测+一键MOD安装”文件夹内（与“失落城堡2工具箱.exe”同级），使文件落到 `_internal\third_party\LostCastle2SoulStoneTrainer v1.2.exe`，重新打开工具箱即可在 MOD 中心一键配置与启动。
-2. 或者：解压任意位置后，在工具箱 MOD 中心选择“灵魂石修改器”，点击配置/安装并手动选中 `LostCastle2SoulStoneTrainer v1.2.exe`。
-
-校验信息：
-- 文件大小：72,428,059 字节
-- SHA-256：$trainerSha256
-"@
-    Write-Utf8NoBom -Path (Join-Path $companionStageRoot '可选灵魂石修改器扩展包-一步安装说明.txt') -Content $companionReadme
-
-    $companionZipName = "失落城堡2工具箱$appVersion-可选灵魂石修改器扩展包.zip"
-    $companionZipPath = Join-Path $shareDir $companionZipName
-    New-ZipFromDirectory -SourceDir $companionStageRoot -DestinationZip $companionZipPath
-
-    Copy-Item -LiteralPath '.\package_assets\2.0.0更新说明.txt' -Destination (Join-Path $shareDir '2.0.0更新说明.txt') -Force
-    Copy-Item -LiteralPath '.\package_assets\2.0.0群公告.txt' -Destination (Join-Path $shareDir '2.0.0群公告.txt') -Force
-
     $mainZipHash = (Get-UpperSha256 $mainZipPath).ToLowerInvariant()
-    $companionZipHash = (Get-UpperSha256 $companionZipPath).ToLowerInvariant()
-    $shaSums = @(
-        "$mainZipHash  $mainZipName",
-        "$companionZipHash  $companionZipName"
-    ) -join "`n"
-    Write-Utf8NoBom -Path (Join-Path $shareDir 'SHA256SUMS.txt') -Content ($shaSums + "`n")
+    Copy-Item -LiteralPath ".\package_assets\${appVersion}更新说明.txt" -Destination (Join-Path $shareDir "${appVersion}更新说明.txt") -Force
+    Copy-Item -LiteralPath ".\package_assets\${appVersion}群公告.txt" -Destination (Join-Path $shareDir "${appVersion}群公告.txt") -Force
+    Write-Utf8NoBom -Path (Join-Path $shareDir 'SHA256SUMS.txt') -Content ("$mainZipHash  $mainZipName`n")
 }
 
 Write-Output $packageRoot

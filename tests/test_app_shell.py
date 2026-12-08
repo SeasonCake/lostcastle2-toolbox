@@ -1109,9 +1109,24 @@ class AppShellModelTests(unittest.TestCase):
         repo_root = Path(__file__).resolve().parents[1]
         notes = discover_release_notes(repo_root)
         self.assertTrue(notes)
-        self.assertEqual(notes[0][0], "v2.0.0 更新说明")
+        expected_top = (
+            "v2.0.1 更新说明"
+            if (repo_root / "package_assets" / "2.0.1更新说明.txt").is_file()
+            else "v2.0.0 更新说明"
+        )
+        self.assertEqual(notes[0][0], expected_top)
         self.assertTrue(notes[0][1].is_file())
         self.assertTrue(any("2.0.0" in title for title, _p in notes[1:]))
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            tmp_root = Path(temp_dir)
+            pkg = tmp_root / "package_assets"
+            pkg.mkdir(parents=True)
+            (pkg / "2.0.0更新说明.txt").write_text("old", encoding="utf-8")
+            (pkg / "2.0.1更新说明.txt").write_text("new", encoding="utf-8")
+            discovered = discover_release_notes(tmp_root)
+            self.assertEqual(discovered[0][0], "v2.0.1 更新说明")
+            self.assertEqual(discovered[0][1].resolve(), (pkg / "2.0.1更新说明.txt").resolve())
 
         source = (repo_root / "toolbox" / "app_shell.py").read_text(encoding="utf-8")
         self.assertNotIn("def _page_support_row", source)
@@ -1153,6 +1168,96 @@ class AppShellModelTests(unittest.TestCase):
                 cfg.assert_not_called()
         finally:
             root.destroy()
+
+    def test_external_trainer_launch_shows_feedback_when_unconfigured_or_busy_and_surfaces_os_errors(self) -> None:
+        operation = SimpleNamespace(
+            kind="external_trainer",
+            launchable=True,
+            has_game_panel=False,
+            panel_hotkey=None,
+            files=(),
+        )
+        descriptor = SimpleNamespace(
+            display=SimpleNamespace(name="灵魂石修改器", version="1.2"),
+            operation=operation,
+        )
+        status = SimpleNamespace(installed=False)
+        launch_mock = Mock()
+        manager = SimpleNamespace(
+            descriptor=lambda _mod_id: descriptor,
+            status=lambda _mod_id: status,
+            installed_mtime_ns=lambda _mod_id: None,
+            launch=launch_mock,
+        )
+        shell = ToolboxShell.__new__(ToolboxShell)
+        shell.mod_manager = manager
+        shell.keyboard = SimpleNamespace(game_process_id=None, game_process_started_ns=None)
+        shell._mod_busy = False
+        shell.root = None
+        shell.support_exporter = None
+
+        # (A) Unconfigured trainer shows clear guidance instead of silent return
+        with patch("toolbox.app_shell.messagebox.showinfo") as showinfo:
+            ToolboxShell._launch_selected_mod(shell, "soul-stone-trainer")
+        showinfo.assert_called_once()
+        self.assertIn("请先配置工具", showinfo.call_args.args[0])
+        launch_mock.assert_not_called()
+
+        # (B) Busy state shows clear guidance instead of silent return
+        status.installed = True
+        shell._mod_busy = True
+        with patch("toolbox.app_shell.messagebox.showinfo") as showinfo:
+            ToolboxShell._launch_selected_mod(shell, "soul-stone-trainer")
+        showinfo.assert_called_once()
+        self.assertIn("正在处理", showinfo.call_args.args[0])
+        launch_mock.assert_not_called()
+
+        # (C) Launching while game is not running still allows launch with gentle tip
+        shell._mod_busy = False
+        with patch("toolbox.app_shell.messagebox.askyesno", return_value=True) as ask:
+            ToolboxShell._launch_selected_mod(shell, "soul-stone-trainer")
+        self.assertIn("未检测到游戏运行", ask.call_args.args[1])
+        launch_mock.assert_called_once_with("soul-stone-trainer")
+
+        # (D) WinError 740 / 225 / FileNotFoundError give actionable messages instead of generic fallback
+        err_740 = OSError("elevation required")
+        err_740.winerror = 740
+        err_225 = OSError("virus blocked")
+        err_225.winerror = 225
+        self.assertIn("管理员权限", ToolboxShell._mod_error_text(err_740))
+        self.assertIn("杀毒软件", ToolboxShell._mod_error_text(err_225))
+        self.assertIn("隔离", ToolboxShell._mod_error_text(FileNotFoundError("missing.exe")))
+
+        # (E) Fallback _choose_mod_source prompts before opening file picker and includes *.zip
+        with patch("toolbox.app_shell.messagebox.askyesno", return_value=False) as ask, patch(
+            "toolbox.app_shell.filedialog.askopenfilename"
+        ) as picker:
+            self.assertIsNone(ToolboxShell._choose_mod_source(shell, descriptor))
+        ask.assert_called_once()
+        picker.assert_not_called()
+
+        with patch("toolbox.app_shell.messagebox.askyesno", return_value=True), patch(
+            "toolbox.app_shell.filedialog.askopenfilename", return_value=""
+        ) as picker:
+            self.assertIsNone(ToolboxShell._choose_mod_source(shell, descriptor))
+        picker.assert_called_once()
+        self.assertIn("*.zip", picker.call_args.kwargs["filetypes"][0][1])
+
+    def test_open_soulstone_workshop_switches_to_loadout_and_focuses_workshop_tab(self) -> None:
+        calls: list[tuple[str, str]] = []
+        shell = ToolboxShell.__new__(ToolboxShell)
+        shell.show_page = lambda key: calls.append(("page", key))
+        shell.feature_pages = SimpleNamespace(
+            focus_loadout_tab=lambda tab: calls.append(("tab", tab))
+        )
+        ToolboxShell._open_soulstone_workshop(shell)
+        self.assertEqual(calls, [("page", "loadout"), ("tab", "workshop")])
+
+        # Safely handles feature_pages without focus_loadout_tab
+        calls.clear()
+        shell.feature_pages = SimpleNamespace()
+        ToolboxShell._open_soulstone_workshop(shell)
+        self.assertEqual(calls, [("page", "loadout")])
 
 
 if __name__ == "__main__":

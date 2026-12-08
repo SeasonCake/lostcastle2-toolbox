@@ -10,10 +10,13 @@ from pathlib import Path, PurePosixPath
 import re
 import secrets
 import shutil
+import struct
 import subprocess
 import threading
 import time
 from typing import Any, Callable, Iterable, Iterator, Mapping
+import zipfile
+import zlib
 
 from .windows_input import WindowsInputError, parse_hotkey_chord
 
@@ -76,6 +79,8 @@ LOCKFILE_NAME = ".lc2toolbox-mod.lock"
 LOCKFILE_STALE_SECONDS = 120.0
 PLUGIN_SCAN_MAX_DEPTH = 5
 PLUGIN_SCAN_MAX_ENTRIES = 500
+ZIP_MAX_ENTRIES = 512
+ZIP_MAX_CENTRAL_DIR_BYTES = 2 * 1024 * 1024
 VISIBLE_COPY_FORBIDDEN_TERMS = (
     "frida",
     "注入",
@@ -1408,6 +1413,12 @@ class ModManager:
             except (ModManagerError, OSError):
                 continue
 
+    @staticmethod
+    def _ensure_not_retired_trainer(descriptor: ModDescriptor, action: str) -> None:
+        if descriptor.operation.launchable and descriptor.operation.is_outdated:
+            reason = descriptor.operation.compat_reason or "该旧版外部工具已停用，请改用工具箱内置功能。"
+            raise ModManagerError(f"已停用旧版工具，禁止{action}：{reason}")
+
     def install(
         self,
         mod_id: str,
@@ -1418,6 +1429,7 @@ class ModManager:
         dependency_sources: Mapping[str, Path] | None = None,
     ) -> Path:
         descriptor = self.descriptor(mod_id)
+        self._ensure_not_retired_trainer(descriptor, "安装")
         with self._operation_lock(descriptor):
             self._ensure_game_stopped(descriptor)
             unknown_deps = tuple(
@@ -1506,6 +1518,10 @@ class ModManager:
                         source, descriptor.operation.archive_source.member
                     )
                     staging = self._stage_bytes_exclusive(parent, target.name, content)
+                elif self._is_single_file_zip_source(source, descriptor):
+                    staging = self._stage_zip_member_exclusive(
+                        parent, target.name, source, descriptor
+                    )
                 else:
                     self._validate_file(source, descriptor)
                     staging = self._stage_file_copy_exclusive(parent, target.name, source)
@@ -1635,6 +1651,7 @@ class ModManager:
         descriptor = self.descriptor(mod_id)
         if not descriptor.operation.launchable:
             raise ModManagerError("This MOD is loaded by the game and cannot be launched.")
+        self._ensure_not_retired_trainer(descriptor, "启动")
         status = self.status(mod_id)
         if not status.installed:
             raise ModIntegrityError("Managed MOD copy is missing or does not match the catalog.")
@@ -2039,6 +2056,352 @@ class ModManager:
     def _is_archive_source(path: Path, descriptor: ModDescriptor) -> bool:
         archive = descriptor.operation.archive_source
         return archive is not None and path.suffix.casefold() in {".7z", ".zip", ".rar"}
+
+    @staticmethod
+    def _is_single_file_zip_source(path: Path, descriptor: ModDescriptor) -> bool:
+        return (
+            descriptor.operation.archive_source is None
+            and descriptor.operation.launchable
+            and path.suffix.casefold() == ".zip"
+        )
+
+    @staticmethod
+    def _decode_zip_member_name(info: zipfile.ZipInfo) -> str:
+        if info.flag_bits & 0x800:
+            return info.filename
+        raw = info.filename.encode("cp437", errors="surrogateescape")
+        for encoding in ("utf-8", "gb18030", "cp437"):
+            try:
+                return raw.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+        return info.filename
+
+    @staticmethod
+    def _preflight_zip_central_directory(
+        source: Path,
+        *,
+        max_entries: int = ZIP_MAX_ENTRIES,
+        max_cd_bytes: int = ZIP_MAX_CENTRAL_DIR_BYTES,
+        max_archive_bytes: int = 256 * 1024 * 1024,
+    ) -> None:
+        """Bound ZIP archive size, entry count, and central directory size before ZipFile parses metadata."""
+        try:
+            file_size = source.stat().st_size
+        except OSError as error:
+            raise ModIntegrityError(
+                "Unable to read the selected MOD archive.",
+                code="source_unreadable",
+                path=source.name,
+            ) from error
+        if file_size < 22:
+            raise ModIntegrityError(
+                "Unable to read the selected MOD archive.",
+                code="source_unreadable",
+                path=source.name,
+            )
+        if file_size > max_archive_bytes:
+            raise ModIntegrityError(
+                "Selected MOD archive is too large.",
+                code="source_unreadable",
+                path=source.name,
+            )
+        try:
+            with source.open("rb") as stream:
+                tail_size = min(file_size, 22 + 65535)
+                tail_offset = file_size - tail_size
+                stream.seek(tail_offset)
+                tail = stream.read(tail_size)
+                pos = tail.rfind(b"PK\x05\x06")
+                while pos >= 0:
+                    if pos + 22 <= len(tail):
+                        comment_len = struct.unpack_from("<H", tail, pos + 20)[0]
+                        if pos + 22 + comment_len == len(tail):
+                            break
+                    pos = tail.rfind(b"PK\x05\x06", 0, pos)
+                if pos < 0:
+                    raise ModIntegrityError(
+                        "Unable to read the selected MOD archive.",
+                        code="source_unreadable",
+                        path=source.name,
+                    )
+                disk_no, cd_disk, disk_entries, total_entries, cd_size, cd_offset = (
+                    struct.unpack_from("<HHHHII", tail, pos + 4)
+                )
+                if (
+                    total_entries == 0xFFFF
+                    or disk_entries == 0xFFFF
+                    or cd_size == 0xFFFFFFFF
+                    or cd_offset == 0xFFFFFFFF
+                    or disk_no == 0xFFFF
+                    or cd_disk == 0xFFFF
+                ):
+                    eocd_abs = tail_offset + pos
+                    loc_abs = eocd_abs - 20
+                    if loc_abs < 0:
+                        raise ModIntegrityError(
+                            "Unable to read the selected MOD archive.",
+                            code="source_unreadable",
+                            path=source.name,
+                        )
+                    stream.seek(loc_abs)
+                    loc = stream.read(20)
+                    if len(loc) != 20 or loc[:4] != b"PK\x06\x07":
+                        raise ModIntegrityError(
+                            "Unable to read the selected MOD archive.",
+                            code="source_unreadable",
+                            path=source.name,
+                        )
+                    z64_disk, z64_offset, total_disks = struct.unpack_from("<IQI", loc, 4)
+                    if z64_disk != 0 or total_disks > 1 or z64_offset > loc_abs - 56:
+                        raise ModIntegrityError(
+                            "Unable to read the selected MOD archive.",
+                            code="source_unreadable",
+                            path=source.name,
+                        )
+                    stream.seek(z64_offset)
+                    z64 = stream.read(56)
+                    if len(z64) != 56 or z64[:4] != b"PK\x06\x06":
+                        raise ModIntegrityError(
+                            "Unable to read the selected MOD archive.",
+                            code="source_unreadable",
+                            path=source.name,
+                        )
+                    z64_disk_no, z64_cd_disk, disk_entries, total_entries, cd_size, cd_offset = (
+                        struct.unpack_from("<IIQQQQ", z64, 16)
+                    )
+                    if z64_disk_no != 0 or z64_cd_disk != 0:
+                        raise ModIntegrityError(
+                            "Unable to read the selected MOD archive.",
+                            code="source_unreadable",
+                            path=source.name,
+                        )
+                elif disk_no != 0 or cd_disk != 0:
+                    raise ModIntegrityError(
+                        "Unable to read the selected MOD archive.",
+                        code="source_unreadable",
+                        path=source.name,
+                    )
+        except OSError as error:
+            raise ModIntegrityError(
+                "Unable to read the selected MOD archive.",
+                code="source_unreadable",
+                path=source.name,
+            ) from error
+        if total_entries > max_entries or disk_entries > max_entries:
+            raise ModIntegrityError(
+                "Selected MOD archive contains too many members.",
+                code="source_unreadable",
+                path=source.name,
+            )
+        if cd_size > max_cd_bytes or cd_offset + cd_size > file_size:
+            raise ModIntegrityError(
+                "Selected MOD archive central directory is too large.",
+                code="source_unreadable",
+                path=source.name,
+            )
+
+    def _stage_zip_member_exclusive(
+        self,
+        parent: Path,
+        target_name: str,
+        source: Path,
+        descriptor: ModDescriptor,
+    ) -> Path:
+        """Stream-extract and hash-verify a single-file launchable tool from a .zip archive."""
+        if not source.is_file():
+            raise ModIntegrityError(
+                "Selected MOD source is missing.",
+                code="source_missing",
+                path=source.name,
+            )
+        policy = descriptor.integrity_policy
+        expected_filename = descriptor.operation.expected_filename
+        expected_name = PurePosixPath(expected_filename).name.casefold()
+        expected_suffix = PurePosixPath(expected_filename).suffix.casefold()
+        expected_size = policy.size_bytes
+        expected_sha = policy.sha256
+        max_scan_bytes = max(256 * 1024 * 1024, expected_size * 4)
+
+        self._preflight_zip_central_directory(
+            source,
+            max_entries=ZIP_MAX_ENTRIES,
+            max_cd_bytes=ZIP_MAX_CENTRAL_DIR_BYTES,
+            max_archive_bytes=max_scan_bytes,
+        )
+
+        try:
+            with zipfile.ZipFile(source, "r") as archive:
+                infos = archive.infolist()
+                if len(infos) > ZIP_MAX_ENTRIES:
+                    raise ModIntegrityError(
+                        "Selected MOD archive contains too many members.",
+                        code="source_unreadable",
+                        path=source.name,
+                    )
+                file_entries: list[tuple[str, zipfile.ZipInfo]] = []
+                seen_files: set[str] = set()
+                for info in infos:
+                    if info.flag_bits & 0x1:
+                        raise ModIntegrityError(
+                            "Selected MOD archive is encrypted.",
+                            code="source_unreadable",
+                            path=source.name,
+                        )
+                    mode = (info.external_attr >> 16) & 0o170000
+                    if mode == 0o120000:
+                        raise ModIntegrityError(
+                            "Selected MOD archive contains a link.",
+                            code="source_unreadable",
+                            path=source.name,
+                        )
+                    decoded = self._decode_zip_member_name(info)
+                    if "\x00" in decoded:
+                        raise ModIntegrityError(
+                            "Selected MOD archive contains an unsafe member path.",
+                            code="source_unreadable",
+                            path=source.name,
+                        )
+                    normalized = decoded.replace("\\", "/")
+                    is_dir = info.is_dir() or normalized.endswith("/")
+                    trimmed = normalized.rstrip("/") if is_dir else normalized
+                    if not trimmed:
+                        if is_dir:
+                            continue
+                        raise ModIntegrityError(
+                            "Selected MOD archive contains an unsafe member path.",
+                            code="source_unreadable",
+                            path=source.name,
+                        )
+                    parts = trimmed.split("/")
+                    if normalized.startswith("/") or any(
+                        part in {"", ".", ".."} or ":" in part for part in parts
+                    ):
+                        raise ModIntegrityError(
+                            "Selected MOD archive contains an unsafe member path.",
+                            code="source_unreadable",
+                            path=source.name,
+                        )
+                    if is_dir:
+                        continue
+                    folded = trimmed.casefold()
+                    if folded in seen_files:
+                        raise ModIntegrityError(
+                            "Selected MOD archive contains duplicate member paths.",
+                            code="source_unreadable",
+                            path=source.name,
+                        )
+                    seen_files.add(folded)
+                    file_entries.append((trimmed, info))
+
+                named_candidates = [
+                    (member_path, info)
+                    for member_path, info in file_entries
+                    if PurePosixPath(member_path).name.casefold() == expected_name
+                ]
+                sized_candidates = [
+                    (member_path, info)
+                    for member_path, info in file_entries
+                    if (member_path, info) not in named_candidates
+                    and info.file_size == expected_size
+                    and PurePosixPath(member_path).suffix.casefold() == expected_suffix
+                ]
+                candidates = sorted(
+                    named_candidates,
+                    key=lambda item: (
+                        item[0].casefold() != expected_name,
+                        item[0].casefold()
+                        != f"_internal/third_party/{expected_name}",
+                        item[0].casefold(),
+                    ),
+                ) + sorted(sized_candidates, key=lambda item: item[0].casefold())
+
+                if not candidates:
+                    raise ModIntegrityError(
+                        "Selected MOD archive does not contain the expected file.",
+                        code="source_member_missing",
+                        path=expected_filename,
+                    )
+
+                max_scan_bytes = max(256 * 1024 * 1024, expected_size * 4)
+                scanned_bytes = 0
+                first_error: ModIntegrityError | None = None
+                for _member_path, info in candidates:
+                    if info.file_size != expected_size:
+                        first_error = first_error or ModIntegrityError(
+                            "Selected MOD payload size mismatch.",
+                            code="source_size_mismatch",
+                            path=expected_filename,
+                            expected=expected_size,
+                            actual=info.file_size,
+                        )
+                        continue
+                    scanned_bytes += expected_size
+                    if scanned_bytes > max_scan_bytes:
+                        raise ModIntegrityError(
+                            "Selected MOD archive exceeded safe scan limit.",
+                            code="source_unreadable",
+                            path=source.name,
+                        )
+                    fd, candidate_path = self._open_exclusive_staging(parent, target_name)
+                    matched = False
+                    try:
+                        hasher = hashlib.sha256()
+                        total_read = 0
+                        exceeded = False
+                        with os.fdopen(fd, "wb") as dst, archive.open(info, "r") as src:
+                            while True:
+                                chunk = src.read(1024 * 1024)
+                                if not chunk:
+                                    break
+                                total_read += len(chunk)
+                                if total_read > expected_size:
+                                    exceeded = True
+                                    break
+                                hasher.update(chunk)
+                                dst.write(chunk)
+                            if not exceeded:
+                                dst.flush()
+                                os.fsync(dst.fileno())
+                        if exceeded or total_read != expected_size:
+                            first_error = first_error or ModIntegrityError(
+                                "Selected MOD payload size mismatch.",
+                                code="source_size_mismatch",
+                                path=expected_filename,
+                                expected=expected_size,
+                                actual=total_read,
+                            )
+                            continue
+                        actual_sha = hasher.hexdigest().upper()
+                        if actual_sha != expected_sha:
+                            first_error = first_error or ModIntegrityError(
+                                "Selected MOD payload SHA-256 mismatch.",
+                                code="source_hash_mismatch",
+                                path=expected_filename,
+                                expected=expected_sha,
+                                actual=actual_sha,
+                            )
+                            continue
+                        matched = True
+                        return candidate_path
+                    finally:
+                        if not matched:
+                            self._safe_unlink_temp(candidate_path)
+
+                if not named_candidates:
+                    raise ModIntegrityError(
+                        "Selected MOD archive has no matching registered payload.",
+                        code="source_member_missing",
+                        path=expected_filename,
+                    )
+                assert first_error is not None
+                raise first_error
+        except (zipfile.BadZipFile, RuntimeError, zlib.error, OSError) as error:
+            raise ModIntegrityError(
+                "Unable to read the selected MOD archive.",
+                code="source_unreadable",
+                path=source.name,
+            ) from error
 
     def _validate_archive(
         self, path: Path, archive: ModArchiveSource | None

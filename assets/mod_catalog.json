@@ -12,8 +12,10 @@
       "operation": {
         "kind": "external_trainer",
         "expected_filename": "LostCastle2SoulStoneTrainer v1.2.exe",
-        "bundled": true,
-        "optional_addon_pack": true
+        "bundled": false,
+        "optional_addon_pack": false,
+        "compat_status": "outdated_1201",
+        "compat_reason": "旧版第三方外部工具存在线程与内存缺陷，点击生成会导致游戏闪退；请改用工具箱内置「配装助手 → 灵魂石工坊」。"
       },
       "integrity_policy": {
         "version_note": "文件/标题 1.2；内嵌核心 v5.0；以 SHA-256 识别",

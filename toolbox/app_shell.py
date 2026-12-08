@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import inspect
 import os
 from pathlib import Path
 import queue
@@ -197,6 +198,7 @@ HUD_OPACITY_PRESETS: tuple[tuple[str, str, float], ...] = (
     ("100", "100%", 1.0),
 )
 _RELEASE_NOTE_RE = re.compile(r"LC2_([0-9]+(?:\.[0-9]+)*)_RELEASE_NOTES\.zh-CN\.md$", re.IGNORECASE)
+_UPDATE_GUIDE_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)+)更新说明\.txt$")
 
 
 def toolbox_author_label() -> str:
@@ -217,21 +219,36 @@ def normalize_workbench_blocks(raw: Any) -> list[str]:
 
 
 def discover_release_notes(resource_root: Path) -> list[tuple[str, Path]]:
-    """Locate 2.0.0 user update guide and docs release notes sorted newest-first."""
+    """Locate newest user update guide (*更新说明.txt) and docs release notes sorted newest-first."""
     entries: list[tuple[str, Path]] = []
     seen: set[Path] = set()
-    for candidate in (
-        resource_root / "2.0.0更新说明.txt",
-        resource_root / "package_assets" / "2.0.0更新说明.txt",
-    ):
+    guides_by_ver: dict[tuple[int, ...], tuple[str, Path]] = {}
+    for guide_dir in (resource_root, resource_root / "package_assets"):
+        if not guide_dir.is_dir():
+            continue
         try:
-            resolved = candidate.resolve()
+            for item in guide_dir.iterdir():
+                if not item.is_file():
+                    continue
+                match = _UPDATE_GUIDE_RE.match(item.name)
+                if not match:
+                    continue
+                ver_str = match.group(1)
+                ver_tuple = tuple(int(part) for part in ver_str.split("."))
+                if ver_tuple in guides_by_ver:
+                    continue
+                try:
+                    resolved = item.resolve()
+                except OSError:
+                    continue
+                guides_by_ver[ver_tuple] = (f"v{ver_str} 更新说明", resolved)
         except OSError:
             continue
-        if resolved.is_file() and resolved not in seen:
-            seen.add(resolved)
-            entries.append(("v2.0.0 更新说明", resolved))
-            break
+    if guides_by_ver:
+        newest_ver = max(guides_by_ver)
+        title, resolved = guides_by_ver[newest_ver]
+        seen.add(resolved)
+        entries.append((title, resolved))
 
     docs_dir = resource_root / "docs"
     versioned: list[tuple[tuple[int, ...], str, Path]] = []
@@ -3325,10 +3342,10 @@ class ToolboxShell:
             btn_grid.columnconfigure(0, weight=1, uniform="camp_q")
             btn_grid.columnconfigure(1, weight=1, uniform="camp_q")
             quick_items = (
-                ("队伍状态", lambda: self.show_page("team"), "secondary"),
+                ("灵魂石工坊", self._open_soulstone_workshop, "soft"),
                 ("配装助手", lambda: self.show_page("loadout"), "secondary"),
-                ("弹出队伍小窗", self._toggle_team_mini, "soft"),
-                ("LC 增强计划", lambda: self.show_page("enhancement"), "subtle"),
+                ("队伍状态", lambda: self.show_page("team"), "secondary"),
+                ("弹出队伍小窗", self._toggle_team_mini, "subtle"),
             )
             for idx, (lbl, cmd, var) in enumerate(quick_items):
                 ActionButton(
@@ -4424,6 +4441,12 @@ class ToolboxShell:
     def _open_mod_panel_from_center(self, mod_id: str) -> None:
         self._launch_selected_mod(mod_id)
 
+    def _open_soulstone_workshop(self) -> None:
+        self.show_page("loadout")
+        focus_tab = getattr(self.feature_pages, "focus_loadout_tab", None)
+        if callable(focus_tab):
+            focus_tab("workshop")
+
     def _on_mod_center_status(self, message: str) -> None:
         self._record_support_event("mod_center_status", message=message)
 
@@ -4446,24 +4469,26 @@ class ToolboxShell:
         if ModCenterView is not None:
             page = tk.Frame(self.content, bg=BG)
             self.pages["mods"] = page
-            self.mod_center = ModCenterView(
-                page,
-                mod_manager=self.mod_manager,
-                feature_service=self.game_features,
-                runtime_doctor=self.runtime_doctor,
-                runtime_manager=self.runtime_setup,
-                user_mod_registry=self.user_mod_registry,
-                on_open_mod_panel=self._open_mod_panel_from_center,
-                on_import_user_mod=self._add_user_mod,
-                on_open_user_mod_dir=self._open_mod_inbox,
-                on_show_format_help=self._open_mod_help,
-                on_ensure_runtime=self.ensure_game_runtime,
-                on_status_message=self._on_mod_center_status,
-                on_after_mod_change=self._on_after_mod_change,
-                extra_hotkeys_provider=self._extra_hotkeys_for_conflict_check,
-                dpi=self._monitor_dpi,
-                scale=self.main_ui_scale,
-            )
+            mod_center_kwargs: dict[str, Any] = {
+                "mod_manager": self.mod_manager,
+                "feature_service": self.game_features,
+                "runtime_doctor": self.runtime_doctor,
+                "runtime_manager": self.runtime_setup,
+                "user_mod_registry": self.user_mod_registry,
+                "on_open_mod_panel": self._open_mod_panel_from_center,
+                "on_import_user_mod": self._add_user_mod,
+                "on_open_user_mod_dir": self._open_mod_inbox,
+                "on_show_format_help": self._open_mod_help,
+                "on_ensure_runtime": self.ensure_game_runtime,
+                "on_status_message": self._on_mod_center_status,
+                "on_after_mod_change": self._on_after_mod_change,
+                "extra_hotkeys_provider": self._extra_hotkeys_for_conflict_check,
+                "dpi": self._monitor_dpi,
+                "scale": self.main_ui_scale,
+            }
+            if "on_open_soulstone_workshop" in inspect.signature(ModCenterView.__init__).parameters:
+                mod_center_kwargs["on_open_soulstone_workshop"] = self._open_soulstone_workshop
+            self.mod_center = ModCenterView(page, **mod_center_kwargs)
             self.mod_center.pack(fill="both", expand=True)
             return
 
@@ -4824,6 +4849,27 @@ class ToolboxShell:
             installed_mtime_ns=installed_mtime_ns,
         )
         if not action.enabled:
+            display_obj = getattr(descriptor, "display", None)
+            mod_name = getattr(display_obj, "name", mod_id)
+            if self._mod_busy:
+                messagebox.showinfo(
+                    "正在处理 MOD 操作",
+                    "另一个 MOD 安装或配置操作正在进行中，请稍候完成后再试。",
+                    parent=self.root,
+                )
+            elif descriptor.operation.launchable and not status.installed:
+                messagebox.showinfo(
+                    "请先配置工具",
+                    f"“{mod_name}”尚未配置完成，或本地副本已缺失/被安全软件隔离。\n\n"
+                    "请先点击「一键配置」完成后，再点击启动。",
+                    parent=self.root,
+                )
+            elif not status.installed:
+                messagebox.showinfo(
+                    "请先安装 MOD",
+                    f"请先安装“{mod_name}”，安装完成后再启动游戏。",
+                    parent=self.root,
+                )
             return
         if action.kind == "launch_external":
             self._launch_mod(mod_id)
@@ -5591,11 +5637,21 @@ class ToolboxShell:
     def _choose_mod_source(self, descriptor: ModDescriptor) -> Path | None:
         operation = descriptor.operation
         if not operation.files:
-            patterns = "*.exe" if operation.kind == "external_trainer" else "*.dll *.zip *.7z *.rar"
+            is_trainer = operation.kind == "external_trainer"
+            if is_trainer and not messagebox.askyesno(
+                "未随包附带独立工具",
+                f"当前安装包未附带“{descriptor.display.name} {descriptor.display.version}”。\n\n"
+                "建议直接下载群分享完整版；如果你已手动下载对应的 .exe 或扩展包 .zip，"
+                "点击「是」选择文件完成配置。",
+                parent=self.root,
+            ):
+                return None
+            patterns = "*.exe *.zip" if is_trainer else "*.dll *.zip *.7z *.rar"
+            file_label = "工具或扩展包" if is_trainer else "MOD 文件"
             selected = filedialog.askopenfilename(
                 parent=self.root,
                 title=f"选择 {descriptor.display.name} {descriptor.display.version}",
-                filetypes=(("MOD 文件", patterns), ("所有文件", "*.*")),
+                filetypes=((file_label, patterns), ("所有文件", "*.*")),
             )
             return Path(selected) if selected else None
 
@@ -5717,15 +5773,32 @@ class ToolboxShell:
             return "所选文件与登记版本不一致；请重新选择对应版本。"
         if isinstance(error, ModGamePathRequired):
             return "未找到可用的游戏或 BepInEx 目录；请先在设置中定位游戏程序。"
-        if isinstance(error, (ModManagerError, OSError)):
-            return "无法完成 MOD 操作；请确认文件仍存在且目录可写。"
+        if isinstance(error, FileNotFoundError):
+            return "未找到已配置的本地文件（可能被移动或被安全软件隔离）；请重新配置后再试。"
+        if isinstance(error, OSError):
+            winerror = getattr(error, "winerror", None)
+            if winerror == 740:
+                return "启动该程序需要管理员权限；请右键以管理员身份运行工具箱或手动运行该工具。"
+            if winerror in {225, 1260}:
+                return "该程序被 Windows 安全中心或杀毒软件拦截；请在安全记录中放行后重试。"
+            if winerror == 5:
+                return "拒绝访问目标文件或目录；请检查权限或安全软件拦截设置。"
+            return f"无法完成 MOD 操作（系统错误：{error.strerror or error}）；请确认文件仍存在且目录可写。"
+        if isinstance(error, ModManagerError):
+            detail = str(error).strip()
+            return detail or "无法完成 MOD 操作；请确认文件仍存在且目录可写。"
         return "MOD 管理发生未预期错误，未启动第三方程序。"
 
     def _launch_mod(self, mod_id: str) -> None:
         descriptor = self.mod_manager.descriptor(mod_id)
+        game_running = getattr(getattr(self, "keyboard", None), "game_process_id", None) is not None
+        prompt = f"即将启动“{descriptor.display.name}”。\n\n该工具会修改游戏数据。"
+        if not game_running:
+            prompt += "\n提示：当前未检测到游戏运行；工具仍可先打开，进入游戏后再执行修改即可。"
+        prompt += "\n是否继续？"
         confirmed = messagebox.askyesno(
             "启动第三方修改器",
-            f"即将启动“{descriptor.display.name}”。\n\n该工具会修改游戏数据。是否继续？",
+            prompt,
             parent=self.root,
         )
         if not confirmed:
@@ -5733,7 +5806,16 @@ class ToolboxShell:
         try:
             self.mod_manager.launch(mod_id)
         except Exception as exception:
+            self._record_support_event(
+                "mod_launch_failed",
+                mod_id=mod_id,
+                error_type=type(exception).__name__,
+                winerror=getattr(exception, "winerror", None),
+                message=str(exception),
+            )
             messagebox.showerror("启动失败", self._mod_error_text(exception), parent=self.root)
+        else:
+            self._record_support_event("mod_launch_started", mod_id=mod_id, game_running=game_running)
 
     def _launch_game_for_mod(self, mod_id: str) -> None:
         if not self.mod_manager.status(mod_id).installed:

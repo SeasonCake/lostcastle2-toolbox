@@ -44,6 +44,8 @@ class PublicRuntimePreparationTests(unittest.TestCase):
         self.assertEqual(actual["runtime_archive"]["sha256"], OFFICIAL_SHA256)
         self.assertEqual(actual["bridge"]["sha256"], BRIDGE_SHA256)
         self.assertEqual(actual["features"]["sha256"], FEATURES_SHA256)
+        self.assertEqual(actual["features"]["version"], "2.0.1")
+        self.assertEqual(actual["features"]["size_bytes"], 118784)
         self.assertFalse(actual["features"]["team_enabled_default"])
         self.assertTrue(actual["features"]["loadout_viewing_default"])
 

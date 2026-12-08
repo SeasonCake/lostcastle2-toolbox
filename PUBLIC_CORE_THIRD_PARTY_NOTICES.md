@@ -6,7 +6,7 @@ This notice applies to the publicly distributable `public-core` asset. Third-par
 
 The public-core asset does **not** contain the Soul Stone Trainer, Gold Editor, or any of the curated community MOD DLL/resource payloads. Their catalog metadata remains available so a user who obtained an original package independently can select an exact matching file or extracted directory; size and SHA-256 validation still fail closed. Catalog presence, author attribution, a community upload, or local testing does not assert redistribution permission.
 
-The diagnostic maintainer test package and the maintainer-selected Chinese slim community distribution bundle (plus its optional Soul Stone Trainer companion pack) are separate from `public-core` and must not be uploaded as the GitHub `public-core` asset.
+The diagnostic maintainer test package and the maintainer-selected Chinese community distribution bundle (which starting in `v2.0.1` also retires the old third-party Soul Stone Trainer executable in favor of the built-in MIT Soul Stone Workshop in `LC2ToolboxFeatures 2.0.1`) are separate from `public-core` and must not be uploaded as the GitHub `public-core` asset.
 
 ## 7-Zip command-line components
 
@@ -35,11 +35,12 @@ The `public-core` bundle uses the untouched official BepInEx `6.0.0-be.791` ZIP 
 
 LC2 Combat Bridge 2.0.0 is part of this repository and is distributed under the repository MIT License. It is packaged separately from BepInEx and installed only into its dedicated plugin directory (`BepInEx/plugins/LC2CombatBridge/`).
 
-## LC2 Toolbox Features 2.0.0
+## LC2 Toolbox Features 2.0.1
 
-LC2ToolboxFeatures 2.0.0 is independently implemented in this repository under its MIT License (attributed to `加菲_barista`). It provides:
+LC2ToolboxFeatures 2.0.1 is independently implemented in this repository under its MIT License (attributed to `加菲_barista`). It provides:
 
 - local team status/equipment/backpack snapshots and manually requested camp loadout changes;
+- a clean-room native **Soul Stone Workshop** (`灵魂石工坊`): dynamically reads the live game's soul stone skill sheet on Unity's main thread (zero Frida injection, zero raw memory offsets) for camp-only custom gem generation (main + optional sub skill, level clamping, 1–10 frame-paced batch), favorite toggles, and protected bag cleanup (refusing equipped/favorited gems), paired with automatic timestamped save backups;
 - five clean-room built-in modules controlled via `BepInEx/config/LC2Toolbox/settings.json`:
   1. overhead enemy/boss HP bars (default on, read-only overlay),
   2. frame-rate unlock & quality preset (default off, restores original Unity settings when disabled),

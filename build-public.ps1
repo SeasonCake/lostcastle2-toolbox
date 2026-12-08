@@ -25,8 +25,8 @@ if (-not [string]::IsNullOrWhiteSpace($OutputRoot)) {
     }
 }
 
-$appVersion = '2.0.0'
-$packageName = '失落城堡2工具箱2.0.0-public-core'
+$appVersion = '2.0.1'
+$packageName = '失落城堡2工具箱2.0.1-public-core'
 $appName = '失落城堡2工具箱'
 $publicBuildParent = Join-Path $buildOutputRoot 'build'
 $publicBuildRoot = Join-Path $publicBuildParent 'public-core'
@@ -52,13 +52,13 @@ $publicRuntimeNoticesSource = Join-Path $projectRoot 'package_assets\运行环�
 # Fail-closed: any PENDING_PIN_* sentinel intentionally aborts preflight.
 # ==============================================================================
 # From @mod-re (public catalog outputs — verified on disk):
-$expectedPublicModCatalogSha256 = '9D26A668F18EF1A4FF1E53D9589D7E588CB18EB85DA3E4936D71D6357A528CB1'
+$expectedPublicModCatalogSha256 = '01941C51665E0A56D9645AFFB1CD3B3E953DCA63D1C0A31A529D7E61F7B0E9BA'
 $expectedPublicCommunityCatalogSha256 = '040D0D17214C42E6C131E95009161E10F9AF023E263BEE35A6A6969B7DDB7874'
 $expectedPublicModEntryCount = 2
 $expectedPublicCommunityModEntryCount = 123
 
-# From @plugin-dev (BepInEx 6.0.0-be.791 + LC2CombatBridge 2.0.0 + LC2ToolboxFeatures 2.0.0 — verified on disk):
-$expectedPublicRuntimeManifestSha256 = '7AAFAF855E07945EDD5E8AE446EDCB12B04FE92D8D6AC5F01E2BAF23194C25DB'
+# From @plugin-dev (BepInEx 6.0.0-be.791 + LC2CombatBridge 2.0.0 + LC2ToolboxFeatures 2.0.1 — verified on disk):
+$expectedPublicRuntimeManifestSha256 = '06AAA965450B0AC6388A6A9AEBCE84B058A33673A1F13BAE8942FC6C1A1444C0'
 $expectedOfficialRuntimeBuild = 791
 $expectedOfficialRuntimeVersion = '6.0.0-be.791+b782da4'
 $expectedOfficialRuntimeFilename = 'BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.791+b782da4.zip'
@@ -69,8 +69,8 @@ $expectedOfficialRuntimeMemberCount = 228
 $expectedOfficialRuntimeUncompressedBytes = 75668296L
 $expectedBridgeSha256 = 'CD36897B2FA5EC7518AAD602B7BF5EDB9A406E7C4230FFC7381B9EA4FE5D6083'
 $expectedBridgeSize = 104448L
-$expectedFeaturesSha256 = '137C49EC6D3CC761E031EFCE97050B2F694B88555CA0763F502022776FAD2B17'
-$expectedFeaturesSize = 80896L
+$expectedFeaturesSha256 = '883B776D55FBD4FB5D8E2BEE0717115899932A57A88F73D09095FBCACAB9D3D3'
+$expectedFeaturesSize = 118784L
 
 # Unchanged pinned redistributables & explicitly forbidden payloads:
 $expectedSevenZipExeSha256 = '4CD7D776C686427226A151789D2D61F0B2ED2C392148CC4E69C0238362FAFECF'
@@ -384,7 +384,7 @@ function Assert-SevenZipAndPackageAssets {
     Assert-LeafFile (Join-Path $projectRoot 'LICENSE') 'project license'
     Assert-LeafFile (Join-Path $projectRoot 'PUBLIC_CORE_THIRD_PARTY_NOTICES.md') 'public-core third-party notices'
     Assert-LeafFile (Join-Path $projectRoot 'package_assets\public-core.README.txt') 'public-core usage guide'
-    Assert-LeafFile (Join-Path $projectRoot 'package_assets\2.0.0更新说明.txt') 'v2.0.0 update notes'
+    Assert-LeafFile (Join-Path $projectRoot 'package_assets\2.0.1更新说明.txt') 'v2.0.1 update notes'
 }
 
 function Remove-ExactGeneratedRoot {
@@ -439,7 +439,7 @@ function Assert-PublicPackage {
     $packageExe = Join-Path $PackageRoot "$appName.exe"
     Assert-LeafFile $packageExe 'public-core executable'
     $version = (Get-Item -LiteralPath $packageExe).VersionInfo.FileVersion.Trim()
-    Assert-Condition ($version -in @('2.0.0', '2.0.0.0')) "Packaged FileVersion is not 2.0.0: $version"
+    Assert-Condition ($version -in @('2.0.1', '2.0.1.0')) "Packaged FileVersion is not 2.0.1: $version"
 
     $internalRoot = Join-Path $PackageRoot '_internal'
     Assert-Condition (Test-Path -LiteralPath $internalRoot -PathType Container) 'Packaged PyInstaller _internal directory is missing.'
@@ -665,7 +665,7 @@ foreach ($directory in @($publicPackageRoot, $packageConfig, $packageModules, $p
 
 Get-ChildItem -LiteralPath $runtimeRoot -Force | Copy-Item -Destination $publicPackageRoot -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'package_assets\public-core.README.txt') -Destination (Join-Path $publicPackageRoot '使用说明.txt')
-Copy-Item -LiteralPath (Join-Path $projectRoot 'package_assets\2.0.0更新说明.txt') -Destination (Join-Path $publicPackageRoot '更新说明.txt')
+Copy-Item -LiteralPath (Join-Path $projectRoot 'package_assets\2.0.1更新说明.txt') -Destination (Join-Path $publicPackageRoot '更新说明.txt')
 Copy-Item -LiteralPath (Join-Path $projectRoot 'package_assets\MOD自动添加说明.txt') -Destination $publicPackageRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot 'LICENSE') -Destination $publicPackageRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot 'PUBLIC_CORE_THIRD_PARTY_NOTICES.md') -Destination (Join-Path $publicPackageRoot 'THIRD_PARTY_NOTICES.md')

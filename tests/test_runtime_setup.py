@@ -439,11 +439,13 @@ class RuntimeSetupTests(unittest.TestCase):
         self.assertEqual(manifest["bridge"]["size_bytes"], 104448)
         self.assertIn("BepInEx 6.0.0-be.791", manifest["runtime_version"])
         self.assertIn("LC2CombatBridge 2.0.0", manifest["runtime_version"])
-        self.assertIn("LC2ToolboxFeatures 2.0.0", manifest["runtime_version"])
+        self.assertIn("LC2ToolboxFeatures 2.0.1", manifest["runtime_version"])
         self.assertEqual(
             manifest["features"]["sha256"],
-            "137C49EC6D3CC761E031EFCE97050B2F694B88555CA0763F502022776FAD2B17",
+            "883B776D55FBD4FB5D8E2BEE0717115899932A57A88F73D09095FBCACAB9D3D3",
         )
+        self.assertEqual(manifest["features"]["size_bytes"], 118784)
+        self.assertEqual(manifest["features"]["version"], "2.0.1")
         self.assertEqual(manifest["unity_version"], "6000.3.23")
 
     def test_utf8_bom_manifest_and_missing_non_required_file_and_status_conflict_handling(self) -> None:

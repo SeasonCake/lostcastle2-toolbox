@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "runtime_version": "BepInEx 6.0.0-be.791 + LC2CombatBridge 2.0.0 + LC2ToolboxFeatures 2.0.0",
+  "runtime_version": "BepInEx 6.0.0-be.791 + LC2CombatBridge 2.0.0 + LC2ToolboxFeatures 2.0.1",
   "unity_version": "6000.3.23",
   "unity_libs_seed": "BepInEx/unity-libs/6000.3.23.zip",
   "source_identity": {
@@ -1579,9 +1579,9 @@
   "features": {
     "filename": "LC2ToolboxFeatures.dll",
     "target": "BepInEx/plugins/LC2ToolboxFeatures/LC2ToolboxFeatures.dll",
-    "version": "2.0.0",
-    "size_bytes": 80896,
-    "sha256": "137C49EC6D3CC761E031EFCE97050B2F694B88555CA0763F502022776FAD2B17",
+    "version": "2.0.1",
+    "size_bytes": 118784,
+    "sha256": "883B776D55FBD4FB5D8E2BEE0717115899932A57A88F73D09095FBCACAB9D3D3",
     "team_enabled_default": false,
     "loadout_viewing_default": true,
     "gameplay_changes": "manual_camp_requests_only"

@@ -16,6 +16,8 @@ from toolbox.mod_center_ui import (
     classify_mod_origin,
     compat_badge_info,
     detail_action_plan,
+    file_picker_filetypes,
+    is_retired_soulstone_trainer,
     normalize_display_author,
     sort_library_entries_grouped,
 )
@@ -318,6 +320,22 @@ class ModCenterHelpersTests(unittest.TestCase):
         tool_un = detail_action_plan(tool_mod, uninstalled)
         self.assertEqual(tool_un["primary_kind"], "install")
         self.assertIn("扩展包", tool_un["primary_label"])
+
+        # v2.0.1: NEVER show split-addon label when source IS bundled (even if optional_addon_pack=True)
+        tool_bundled_status = ModStatus(state="not_installed", source_bundled=True, integrity_ok=False)
+        tool_bundled = detail_action_plan(tool_mod, tool_bundled_status)
+        self.assertEqual(tool_bundled["primary_label"], "一键配置")
+        tool_bundled_override = detail_action_plan(tool_mod, uninstalled, source_bundled=True)
+        self.assertEqual(tool_bundled_override["primary_label"], "一键配置")
+        tool_busy = detail_action_plan(tool_mod, tool_bundled_status, busy=True)
+        self.assertEqual(tool_busy["primary_label"], "正在配置…")
+        self.assertFalse(tool_busy["primary_enabled"])
+
+        # file_picker_filetypes includes *.zip for launchable external trainers
+        trainer_types = file_picker_filetypes(tool_mod.operation)
+        self.assertTrue(any("*.exe" in pat and "*.zip" in pat for _lbl, pat in trainer_types))
+        plugin_types = file_picker_filetypes(panel_mod.operation)
+        self.assertTrue(any("*.dll" in pat and "*.zip" in pat for _lbl, pat in plugin_types))
 
         tool_in = detail_action_plan(tool_mod, installed)
         self.assertEqual(tool_in["primary_kind"], "launch")
@@ -1015,6 +1033,319 @@ class ModCenterViewTests(unittest.TestCase):
             self.assertGreaterEqual(view.lib_tree.winfo_height(), 240)
         finally:
             self.root.withdraw()
+
+    def _build_trainer_manager(
+        self,
+        *,
+        bundled: bool,
+        optional_addon_pack: bool = False,
+    ) -> tuple[ModManager, Path, bytes]:
+        import hashlib
+
+        payload = b"MZ_FAKE_SOUL_STONE_TRAINER_V12" * 64
+        bundles_dir = self.tmp_root / f"trainer_{bundled}_{optional_addon_pack}"
+        bundles_dir.mkdir(parents=True, exist_ok=True)
+        exe_file = bundles_dir / "LostCastle2SoulStoneTrainer v1.2.exe"
+        exe_file.write_bytes(payload)
+
+        desc = _make_descriptor(
+            "soul-stone-trainer",
+            "灵魂石修改器",
+            version="1.2",
+            author="恨你不见",
+            summary="生成和管理灵魂石",
+            kind="external_trainer",
+            expected_filename="LostCastle2SoulStoneTrainer v1.2.exe",
+            bundled=bundled,
+            optional_addon_pack=optional_addon_pack,
+            sha256=hashlib.sha256(payload).hexdigest().upper(),
+            size_bytes=len(payload),
+        )
+        overrides = {"soul-stone-trainer": exe_file} if bundled else {}
+        manager = ModManager(
+            catalog=ModCatalog(entries=(desc,)),
+            managed_root=self.tmp_root / f"trainer_managed_{bundled}_{optional_addon_pack}",
+            bundled_root=bundles_dir,
+            game_exe_provider=lambda: self.game_exe,
+            source_overrides=overrides,
+            game_running_provider=lambda _exe: False,
+        )
+        return manager, exe_file, payload
+
+    def test_v201_bundled_trainer_hides_split_banner_configures_without_picker_and_offers_launch(
+        self,
+    ) -> None:
+        # Even if optional_addon_pack=True, bundled presence must suppress all split-pack warnings/labels
+        manager, _exe_file, _payload = self._build_trainer_manager(
+            bundled=True, optional_addon_pack=True
+        )
+        launched: list[str] = []
+        doc = _FakeRuntimeDoctor(self._build_diagnosis(status="ready"))
+        view = ModCenterView(
+            self.root,
+            mod_manager=manager,
+            feature_service=DemoGameFeatureService(),
+            runtime_doctor=doc,
+            runtime_manager=None,
+            on_open_mod_panel=launched.append,
+            dpi=96,
+            scale=1.0,
+        )
+        view.pack(fill="both", expand=True)
+        self.view = view
+        _pump_until(self.root, lambda: view._diagnosis is not None)
+        view.focus_tab("library")
+        self.root.update()
+
+        self.assertEqual(view.lib_tree.item("soul-stone-trainer", "text"), "灵魂石修改器")
+        self.assertEqual(view.lib_detail_suite_pill.winfo_manager(), "")
+        self.assertEqual(view.lib_detail_warning.winfo_manager(), "")
+        self.assertEqual(view.lib_btn_primary.cget("text"), "一键配置")
+        self.assertEqual(str(view.lib_btn_primary.cget("state")), "normal")
+
+        with (
+            mock.patch("toolbox.mod_center_ui.filedialog.askopenfilename") as open_mock,
+            mock.patch("toolbox.mod_center_ui.messagebox.askyesno", return_value=True) as ask_mock,
+            mock.patch("toolbox.mod_center_ui.messagebox.showerror") as err_mock,
+        ):
+            view._run_primary_mod_action("soul-stone-trainer", "library")
+            self.assertTrue(_pump_until(self.root, lambda: not view._busy, timeout=3.0))
+            open_mock.assert_not_called()
+            err_mock.assert_not_called()
+            # Completion dialog asks whether to launch immediately
+            ask_mock.assert_called_once()
+            self.assertIn("配置完成", ask_mock.call_args.args[0])
+
+        self.assertTrue(manager.status("soul-stone-trainer").installed)
+        self.assertEqual(view.lib_btn_primary.cget("text"), "启动工具")
+        self.assertEqual(view.lib_detail_status_pill.cget("text"), "已配置")
+        self.assertIn("已配置就绪", view.lib_detail_feedback.cget("text"))
+        self.assertEqual(launched, ["soul-stone-trainer"])
+
+    def test_v201_unbundled_trainer_explains_before_picker_supports_zip_and_cancels_cleanly(
+        self,
+    ) -> None:
+        import zipfile
+
+        manager, _exe_file, payload = self._build_trainer_manager(
+            bundled=False, optional_addon_pack=False
+        )
+        zip_path = self.tmp_root / "失落城堡2工具箱2.0.0-可选灵魂石修改器扩展包.zip"
+        with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as zf:
+            zf.writestr("_internal/third_party/LostCastle2SoulStoneTrainer v1.2.exe", payload)
+
+        doc = _FakeRuntimeDoctor(self._build_diagnosis(status="ready"))
+        view = ModCenterView(
+            self.root,
+            mod_manager=manager,
+            feature_service=DemoGameFeatureService(),
+            runtime_doctor=doc,
+            runtime_manager=None,
+            dpi=96,
+            scale=1.0,
+        )
+        view.pack(fill="both", expand=True)
+        self.view = view
+        _pump_until(self.root, lambda: view._diagnosis is not None)
+        view.focus_tab("library")
+        self.root.update()
+
+        # 1. Declining the explanation prompt must NOT open file picker
+        with (
+            mock.patch("toolbox.mod_center_ui.messagebox.askyesno", return_value=False) as ask_mock,
+            mock.patch("toolbox.mod_center_ui.filedialog.askopenfilename") as open_mock,
+        ):
+            view._run_primary_mod_action("soul-stone-trainer", "library")
+            ask_mock.assert_called_once()
+            self.assertIn("未内置", ask_mock.call_args.args[0])
+            self.assertIn(".zip", ask_mock.call_args.args[1])
+            open_mock.assert_not_called()
+        self.assertIn("已取消", view.lib_detail_feedback.cget("text"))
+
+        # 2. Accepting explanation opens picker with *.exe *.zip filter and installs companion .zip cleanly
+        with (
+            mock.patch(
+                "toolbox.mod_center_ui.messagebox.askyesno",
+                side_effect=[True, False],  # True: pick file; False: don't launch after install
+            ),
+            mock.patch(
+                "toolbox.mod_center_ui.filedialog.askopenfilename",
+                return_value=str(zip_path),
+            ) as open_mock,
+            mock.patch("toolbox.mod_center_ui.messagebox.showerror") as err_mock,
+        ):
+            view._run_primary_mod_action("soul-stone-trainer", "library")
+            self.assertTrue(_pump_until(self.root, lambda: not view._busy, timeout=3.0))
+            open_mock.assert_called_once()
+            ftypes = open_mock.call_args.kwargs.get("filetypes", ())
+            self.assertTrue(any("*.exe" in pat and "*.zip" in pat for _lbl, pat in ftypes))
+            err_mock.assert_not_called()
+
+        self.assertTrue(manager.status("soul-stone-trainer").installed)
+        self.assertEqual(view.lib_btn_primary.cget("text"), "启动工具")
+
+    def test_v201_primary_button_responsive_during_startup_diagnose_and_double_click(
+        self,
+    ) -> None:
+        import threading
+        from types import SimpleNamespace
+
+        gate = threading.Event()
+        base_diag = self._build_diagnosis(status="ready")
+
+        class _SlowDoctor(_FakeRuntimeDoctor):
+            def diagnose(self, game_exe: Path | None = None) -> EnvironmentDiagnosis:
+                gate.wait(timeout=3.0)
+                return super().diagnose(game_exe)
+
+        manager, _exe_file, _payload = self._build_trainer_manager(bundled=True)
+        doc = _SlowDoctor(base_diag)
+        try:
+            view = ModCenterView(
+                self.root,
+                mod_manager=manager,
+                feature_service=DemoGameFeatureService(),
+                runtime_doctor=doc,
+                runtime_manager=None,
+                on_open_mod_panel=lambda _mid: (_ for _ in ()).throw(OSError("模拟启动失败")),
+                dpi=96,
+                scale=1.0,
+            )
+            view.pack(fill="both", expand=True)
+            self.view = view
+            self.root.update()
+
+            # Background diagnose is still running, yet primary button MUST stay unlocked & clickable
+            self.assertTrue(view._diag_inflight)
+            self.assertFalse(view._busy)
+            self.assertEqual(str(view.lib_btn_primary.cget("state")), "normal")
+
+            # Header double-click does nothing; row double-click triggers install
+            with (
+                mock.patch.object(view.lib_tree, "identify_region", return_value="heading"),
+                mock.patch.object(view, "_run_primary_mod_action") as run_mock,
+            ):
+                view._on_library_double_click(SimpleNamespace(x=10, y=5))
+                run_mock.assert_not_called()
+
+            with (
+                mock.patch.object(view.lib_tree, "identify_region", return_value="cell"),
+                mock.patch.object(view.lib_tree, "identify_row", return_value="soul-stone-trainer"),
+                mock.patch("toolbox.mod_center_ui.messagebox.askyesno", return_value=False),
+                mock.patch("toolbox.mod_center_ui.messagebox.showerror") as err_mock,
+            ):
+                view._on_library_double_click(SimpleNamespace(x=20, y=40))
+                self.assertTrue(_pump_until(self.root, lambda: not view._busy, timeout=3.0))
+                err_mock.assert_not_called()
+            self.assertTrue(manager.status("soul-stone-trainer").installed)
+
+            # Launch callback errors must surface visibly instead of disappearing silently
+            with mock.patch("toolbox.mod_center_ui.messagebox.showerror") as err_mock:
+                view._run_primary_mod_action("soul-stone-trainer", "library")
+                err_mock.assert_called_once()
+                self.assertIn("模拟启动失败", err_mock.call_args.args[1])
+            self.assertIn("模拟启动失败", view.lib_detail_feedback.cget("text"))
+        finally:
+            gate.set()
+
+    def test_v201_retired_soulstone_trainer_redirects_to_workshop_and_keeps_delete(
+        self,
+    ) -> None:
+        import hashlib
+
+        payload = b"OLD_TRAINER_COPY_V12" * 16
+        retired = _make_descriptor(
+            "soul-stone-trainer",
+            "灵魂石修改器",
+            version="1.2",
+            author="恨你不见",
+            summary="生成和管理灵魂石",
+            kind="external_trainer",
+            expected_filename="LostCastle2SoulStoneTrainer v1.2.exe",
+            bundled=False,
+            compat_status="outdated_1201",
+            compat_reason="旧版第三方外部工具存在闪退缺陷；请改用内置「灵魂石工坊」。",
+            sha256=hashlib.sha256(payload).hexdigest().upper(),
+            size_bytes=len(payload),
+        )
+        other = _make_descriptor("gold-editor-f5", "金币编辑器", version="1.0")
+        managed_root = self.tmp_root / "retired_managed"
+        old_dir = managed_root / "soul-stone-trainer"
+        old_dir.mkdir(parents=True, exist_ok=True)
+        (old_dir / "LostCastle2SoulStoneTrainer v1.2.exe").write_bytes(payload)
+
+        self.assertTrue(is_retired_soulstone_trainer(retired))
+        self.assertFalse(is_retired_soulstone_trainer(other))
+
+        installed_st = ModStatus(state="installed", source_bundled=False, integrity_ok=True)
+        plan_with_cb = detail_action_plan(retired, installed_st, has_workshop_redirect=True)
+        self.assertEqual(plan_with_cb["primary_kind"], "open_workshop")
+        self.assertEqual(plan_with_cb["primary_label"], "前往内置「灵魂石工坊」")
+        self.assertTrue(plan_with_cb["primary_enabled"])
+        self.assertFalse(plan_with_cb["reinstall_visible"])
+        self.assertTrue(plan_with_cb["remove_enabled"])
+        self.assertEqual(plan_with_cb["remove_label"], "删除副本")
+
+        plan_no_cb = detail_action_plan(retired, installed_st, has_workshop_redirect=False)
+        self.assertIsNone(plan_no_cb["primary_kind"])
+        self.assertTrue(plan_no_cb["remove_enabled"])
+
+        manager = ModManager(
+            catalog=ModCatalog(entries=(retired, other)),
+            managed_root=managed_root,
+            bundled_root=self.tmp_root / "retired_bundles",
+            game_exe_provider=lambda: self.game_exe,
+            game_running_provider=lambda _exe: False,
+        )
+        jumps: list[str] = []
+        doc = _FakeRuntimeDoctor(self._build_diagnosis(status="ready"))
+        view = ModCenterView(
+            self.root,
+            mod_manager=manager,
+            feature_service=DemoGameFeatureService(),
+            runtime_doctor=doc,
+            runtime_manager=None,
+            on_open_soulstone_workshop=lambda: jumps.append("workshop"),
+            dpi=96,
+            scale=1.0,
+        )
+        view.pack(fill="both", expand=True)
+        self.view = view
+        _pump_until(self.root, lambda: view._diagnosis is not None)
+        view.focus_tab("library")
+        self.root.update()
+
+        # Hidden by default since compat_status == outdated_1201
+        self.assertNotIn("soul-stone-trainer", view._library_visible_ids)
+
+        # Reveal via "显示旧版" and select retired trainer
+        view._toggle_show_outdated()
+        self.assertIn("soul-stone-trainer", view._library_visible_ids)
+        view.lib_tree.selection_set("soul-stone-trainer")
+        view._on_library_selected()
+        self.root.update()
+
+        self.assertEqual(view.lib_detail_compat_pill.cget("text"), "旧版不兼容")
+        self.assertIn("工坊", view.lib_detail_suite_pill.cget("text"))
+        self.assertIn("已停用提示", view.lib_detail_warning.cget("text"))
+        self.assertEqual(view.lib_btn_primary.cget("text"), "前往内置「灵魂石工坊」")
+        self.assertEqual(str(view.lib_btn_primary.cget("state")), "normal")
+        self.assertEqual(view.lib_btn_reinstall.winfo_manager(), "")
+        # Pre-existing installed copy can still be cleanly removed!
+        self.assertEqual(view.lib_btn_remove.cget("text"), "删除副本")
+        self.assertEqual(str(view.lib_btn_remove.cget("state")), "normal")
+
+        # Clicking primary jumps to Soul Stone Workshop
+        view._run_primary_mod_action("soul-stone-trainer", "library")
+        self.assertEqual(jumps, ["workshop"])
+
+        # Removing pre-existing legacy copy succeeds cleanly
+        with mock.patch("toolbox.mod_center_ui.messagebox.askyesno", return_value=True):
+            view._uninstall_mod("soul-stone-trainer")
+        self.assertFalse(manager.status("soul-stone-trainer").present)
+        self.assertEqual(str(view.lib_btn_remove.cget("state")), "disabled")
+        # Redirect button remains active even after uninstall
+        self.assertEqual(str(view.lib_btn_primary.cget("state")), "normal")
 
 
 if __name__ == "__main__":

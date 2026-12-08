@@ -238,6 +238,67 @@ class PublicCatalogTests(unittest.TestCase):
                 manager.install("fixture-plugin", source)
             self.assertEqual(manager.status("fixture-plugin").state, "not_installed")
 
+    def test_public_external_trainer_flags_and_companion_zip_install(self) -> None:
+        import zipfile
+
+        public_core = json.loads(
+            (PROJECT_ROOT / "assets" / "mod_catalog.public.json").read_text(encoding="utf-8")
+        )
+        trainer = next(item for item in public_core["entries"] if item["id"] == "soul-stone-trainer")
+        self.assertFalse(trainer["operation"]["bundled"])
+        self.assertFalse(trainer["operation"]["optional_addon_pack"])
+        self.assertEqual(trainer["operation"]["compat_status"], "outdated_1201")
+        self.assertIn("灵魂石工坊", trainer["operation"]["compat_reason"])
+        self.assertEqual(
+            trainer["integrity_policy"]["redistribution_status"],
+            PUBLIC_REDISTRIBUTION_STATUS,
+        )
+
+        exe_bytes = b"MZpublic-core-trainer-zip-fixture"
+        exe_sha = hashlib.sha256(exe_bytes).hexdigest().upper()
+        fixture_payload = {
+            "schema_version": 2,
+            "entries": [
+                {
+                    "id": "soul-stone-trainer",
+                    "display": trainer["display"],
+                    "operation": {
+                        "kind": "external_trainer",
+                        "expected_filename": "LostCastle2SoulStoneTrainer v1.2.exe",
+                        "bundled": True,
+                        "optional_addon_pack": False,
+                    },
+                    "integrity_policy": {
+                        **trainer["integrity_policy"],
+                        "sha256": exe_sha,
+                        "size_bytes": len(exe_bytes),
+                        "redistribution_status": "source_approved",
+                    },
+                }
+            ],
+        }
+        derived = public_catalog_from_payload(fixture_payload)
+        self.assertFalse(derived["entries"][0]["operation"]["bundled"])
+        self.assertFalse(derived["entries"][0]["operation"]["optional_addon_pack"])
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            zip_path = root / "companion-trainer.zip"
+            with zipfile.ZipFile(zip_path, "w") as zf:
+                zf.writestr(
+                    "_internal/third_party/LostCastle2SoulStoneTrainer v1.2.exe",
+                    exe_bytes,
+                )
+            manager = ModManager(
+                ModCatalog.from_payload(derived),
+                root / "managed",
+                root / "empty-bundled",
+            )
+            self.assertIsNone(manager.bundled_source("soul-stone-trainer"))
+            target = manager.install("soul-stone-trainer", zip_path)
+            self.assertEqual(target.read_bytes(), exe_bytes)
+            self.assertTrue(manager.status("soul-stone-trainer").installed)
+
 
 if __name__ == "__main__":
     unittest.main()

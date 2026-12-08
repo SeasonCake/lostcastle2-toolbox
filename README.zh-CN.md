@@ -8,7 +8,7 @@
 
 - **可折叠分组侧栏与工作台**：明亮暖白工作室视觉、单倍 DPI 排版与统一主题子窗，MOD 中心直达首屏；
 - **BepInEx 6.0.0-be.791 体检与一键自愈（`RuntimeDoctor`）**：检测旧版/混装核心、损坏 `unity-libs`、过期 `interop`、残留目录与重复插件 GUID，事务级备份、回读校验与一键回滚；
-- **5 项 MIT 自研内置模块（`LC2ToolboxFeatures 2.0.0`）**：小怪/首领头顶血条（默认开启）、帧率解锁与画质优化、召唤物血量监视、视距缩放 100%–300%、沉浸式电影模式；
+- **5 项 MIT 自研内置模块与原生灵魂石工坊（`LC2ToolboxFeatures 2.0.1`）**：小怪/首领头顶血条（默认开启）、帧率解锁与画质优化、召唤物血量监视、视距缩放 100%–300%、沉浸式电影模式，以及营地原生「灵魂石工坊」（动态词条、主/副词条批量生成、收藏与安全清理、自动存档备份）；
 - **三层 MOD 中心与 12/1 精选 MOD 库**：区分内置模块、精选 MOD 库（带兼容性标记、热键冲突徽章、Core+Addon 套件依赖与统一 `社区未署名` 兜底）与自有 MOD 导入；
 - **队伍状态与营地配装助手**：展示队友当前装备（武器/防具）、血蓝/护盾条、背包与刻印，配装助手支持可搜索的灵魂石/附魔列表与配装方案预设（手动确认且限定营地）；
 - **只读战斗桥接与版本化 v2 事件聚合（`LC2CombatBridge 2.0.0`）**：紧凑战斗 HUD（支持锁定穿透与位置记忆）、多人实时估算与官方结算校正、训练场手动重置；
@@ -18,14 +18,14 @@ v2 事件层继续保持“游戏观察、数据聚合、UI 展示”分离；�
 
 ## 下载
 
-当前稳定版：[v2.0.0](https://github.com/SeasonCake/lostcastle2-toolbox/releases/tag/v2.0.0)（此前版本：[v1.9.1](https://github.com/SeasonCake/lostcastle2-toolbox/releases/tag/v1.9.1)）。完整变化、文件校验与已知边界见[2.0.0 发布说明](docs/LC2_2.0.0_RELEASE_NOTES.zh-CN.md)。
+当前稳定版：[v2.0.1](https://github.com/SeasonCake/lostcastle2-toolbox/releases/tag/v2.0.1)（此前版本：[v2.0.0](https://github.com/SeasonCake/lostcastle2-toolbox/releases/tag/v2.0.0)）。完整变化、文件校验与已知边界见[2.0.1 发布说明](docs/LC2_2.0.1_RELEASE_NOTES.zh-CN.md)。
 
-2.0.0 带来全新可折叠侧栏布局、官方 `BepInEx 6.0.0-be.791` + `UnityDoorstop 4.6.0` 一键体检自愈、5 项自研内置模块（头顶血条默认开启）、12/1 精选 MOD 库升级、队友武器/防具与配装方案预设，以及多人战斗同步与宏修饰键等核心修复。
+2.0.1 推出全新 clean-room MIT **原生「灵魂石工坊」**（内置于 `LC2ToolboxFeatures 2.0.1` 与「配装助手 → 灵魂石工坊」，支持动态读取游戏词条、主/副词条自定义与 1–10 颗批量生成、收藏与安全背包清理，以及营地修改前自动存档备份），并正式下线旧版易导致游戏闪退的 72 MB 第三方外部灵魂石修改器；群分享包回归单一完整包，无需额外扩展包。
 
 ### 双轨发行说明
 
-- **GitHub `public-core`（Windows x64，约 59 MB）**：包含工具箱本体、官方 `BepInEx 6.0.0-be.791` 原始 ZIP、MIT 自有双组件（`LC2CombatBridge 2.0.0`、`LC2ToolboxFeatures 2.0.0`）、7-Zip 与公开 MOD 目录元数据；**不包含**灵魂石修改器、金币编辑器或社区 MOD 二进制载荷，用户可自行提供原包并由工具箱按大小和 SHA-256 严格校验。首次游戏启动会由官方 BepInEx 在本地下载/生成对应 Unity 兼容文件。
-- **群分享轻装主包 + 可选扩展包**：维护者单独分发的中文群包从 2.0.0 起默认拆出 72 MB 灵魂石修改器，主群包瘦身至约 **70 MB** 且保留全部精选社区 MOD 与离线运行环境；需要修改器时另行下载可选扩展包并解压到工具箱目录即可。两者与 GitHub `public-core` 并非同一份文件，字节并不相同。
+- **GitHub `public-core`（Windows x64，约 59 MB）**：包含工具箱本体、官方 `BepInEx 6.0.0-be.791` 原始 ZIP、MIT 自有双组件（`LC2CombatBridge 2.0.0`、`LC2ToolboxFeatures 2.0.1`，**开箱自带原生「灵魂石工坊」与 5 项内置模块**）、7-Zip 与公开 MOD 目录元数据；**不包含**旧版外部修改器、金币编辑器或社区 MOD 二进制载荷，用户可自行提供原包并由工具箱按大小和 SHA-256 严格校验。首次游戏启动会由官方 BepInEx 在本地下载/生成对应 Unity 兼容文件。
+- **群分享单一完整包（约 76 MiB / 79 MB）**：维护者单独分发的中文群包在 2.0.1 中正式移除 72 MB 旧版外部灵魂石修改器（不再需要独立扩展包），保留完整原生「灵魂石工坊」、5 项内置模块、全部 12/1 精选社区 MOD 与离线运行环境；与 GitHub `public-core` 并非同一份文件，字节并不相同。
 
 ## 当前进度
 
@@ -33,7 +33,7 @@ v2 事件层继续保持“游戏观察、数据聚合、UI 展示”分离；�
 | --- | --- |
 | 界面与工作台 | 2.0.0 重构为可折叠侧栏 + 暖白工作室主题，统一全部弹窗与 DPI 排版 |
 | 运行环境体检与自愈 | `RuntimeDoctor` + 官方 `BepInEx 6.0.0-be.791` / `UnityDoorstop 4.6.0`，支持事务级备份、回读校验与一键回滚 |
-| 内置自研模块 | `LC2ToolboxFeatures 2.0.0`（MIT）：头顶血条（默认开）+ 帧率画质、召唤物血量、视距缩放、电影模式（默认关） |
+| 内置自研模块与工坊 | `LC2ToolboxFeatures 2.0.1`（MIT）：头顶血条（默认开）+ 帧率画质、召唤物血量、视距缩放、电影模式（默认关）+ 原生「灵魂石工坊」（自动备份存档、零 Frida 闪退） |
 | MOD 中心与精选库 | 三层结构，适配 `2026-12-01` 游戏构建，带兼容性分级、热键冲突提示、Core+Addon 依赖与 `社区未署名` 兜底 |
 | 队伍状态与配装助手 | 展示队友武器/防具/血蓝条/背包/刻印；配装支持搜索筛选与方案预设，修改需营地内手动确认 |
 | 战斗统计与桥接 | `LC2CombatBridge 2.0.0`：修复多人进退房同步、受击快照与占比计算，HUD 支持锁定穿透与训练场重置；承伤/回复/法力细化口径与护盾 Hook 仍待后续实测 |
@@ -75,27 +75,27 @@ py -3 keyview.py --demo-large-values --show-page combat --show-combat-hud --wind
 
 ```powershell
 # 诊断候选包（含逐事件记录，仅供内测）
-.\build.ps1 -BuildProfile Diagnostic -OutputRoot artifacts\release\v2.0.0-diag
+.\build.ps1 -BuildProfile Diagnostic -OutputRoot artifacts\release\v2.0.1-diag
 
-# 群分享轻装主包 + 可选灵魂石修改器扩展包（默认 -SplitOptionalTrainer:$true）
-.\build.ps1 -BuildProfile Distribution -OutputRoot artifacts\release\v2.0.0-community
+# 群分享单一完整包（约 76 MiB / 79 MB；2.0.1 起内置原生灵魂石工坊，已移除旧版 72 MB 外部修改器）
+.\build.ps1 -BuildProfile Distribution -OutputRoot artifacts\release\v2.0.1-community
 
 # GitHub 公开包校验与构建（严格禁止任何第三方 MOD/修改器载荷）
 .\build-public.ps1 -ValidateOnly
-.\build-public.ps1 -OutputRoot artifacts\release\v2.0.0-public
+.\build-public.ps1 -OutputRoot artifacts\release\v2.0.1-public
 ```
 
 SeasonCake 账号零切换发布检查（默认 `--dry-run`，绝不切换本机默认 GitHub 账号）：
 
 ```powershell
-py -3 .\tools\publish_seasoncake_release.py --version 2.0.0 --step preflight --dry-run
+py -3 .\tools\publish_seasoncake_release.py --version 2.0.1 --step preflight --dry-run
 ```
 
 ## 数据与安全边界
 
 - 按键悬浮窗只读取 Windows 按键状态，不向游戏注入代码；宏仅在 `LostCastle2.exe` 前台时发送显式配置输入。
 - `LC2CombatBridge 2.0.0` 为只读战斗桥接，不采集昵称、平台账号或聊天；正式分享档不写入逐事件对局归档，只在内存中维护当前局统计。
-- `LC2ToolboxFeatures 2.0.0` 的队伍状态与内置显示模块仅操作本地状态或可逆 Unity 渲染设置；营地配装写入须手动确认且限定营地。
+- `LC2ToolboxFeatures 2.0.1` 的队伍状态与内置显示模块仅操作本地状态或可逆 Unity 渲染设置；营地配装与原生「灵魂石工坊」写入均在 Unity 主线程执行、须手动确认、限定营地，且首次工坊修改前自动备份存档。
 - 第三方 MOD 与修改器不继承只读保证；工具箱严格按目录登记的大小和 SHA-256 校验，仅执行受管安装、卸载或显式启动，绝不静默删除修改过或未知文件。
 - 仓库不提交游戏 DLL、生成的 interop、日志、截图、本机配置、第三方载荷或打包产物。
 

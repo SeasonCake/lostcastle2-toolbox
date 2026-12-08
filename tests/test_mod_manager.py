@@ -98,8 +98,19 @@ class ModManagerTests(unittest.TestCase):
         self.assertEqual(entry.display.author, "恨你不见")
         self.assertEqual(entry.display.version, "1.2")
         self.assertEqual(entry.display.summary, "生成和管理灵魂石")
-        self.assertTrue(entry.operation.bundled)
-        self.assertTrue(entry.operation.optional_addon_pack)
+        self.assertFalse(entry.operation.bundled)
+        self.assertFalse(entry.operation.optional_addon_pack)
+        self.assertEqual(entry.operation.compat_status, "outdated_1201")
+        self.assertTrue(entry.operation.is_outdated)
+        self.assertIn("灵魂石工坊", entry.operation.compat_reason)
+        self.assertNotIn(
+            "soul-stone-trainer",
+            [e.mod_id for e in filter_mods(catalog.entries, "", "all", include_outdated=False)],
+        )
+        self.assertIn(
+            "soul-stone-trainer",
+            [e.mod_id for e in filter_mods(catalog.entries, "", "all", include_outdated=True)],
+        )
         self.assertIn("v5.0", entry.integrity_policy.version_note)
         self.assertIn(
             "author_approved", entry.integrity_policy.redistribution_status
@@ -2089,6 +2100,362 @@ class ModManagerTests(unittest.TestCase):
             manager.install("chain-addon", manager.bundled_source("chain-addon"), install_dependencies=True)
             self.assertTrue(manager.status("chain-base").installed)
             self.assertTrue(manager.status("chain-addon").installed)
+
+    def test_v201_external_trainer_bundled_unbundled_and_zip_install_flow(self) -> None:
+        from unittest import mock
+        import zipfile
+
+        trainer_bytes = b"MZ" + b"soul-stone-trainer-v1.2-payload" * 64
+        trainer_sha = hashlib.sha256(trainer_bytes).hexdigest().upper()
+        expected_name = "LostCastle2SoulStoneTrainer v1.2.exe"
+
+        def make_trainer_catalog(*, bundled: bool) -> ModCatalog:
+            return ModCatalog.from_payload(
+                {
+                    "schema_version": 2,
+                    "entries": [
+                        {
+                            "id": "soul-stone-trainer",
+                            "display": {
+                                "name": "灵魂石修改器",
+                                "version": "1.2",
+                                "author": "恨你不见",
+                                "summary": "生成和管理灵魂石",
+                            },
+                            "operation": {
+                                "kind": "external_trainer",
+                                "expected_filename": expected_name,
+                                "bundled": bundled,
+                                "optional_addon_pack": False,
+                            },
+                            "integrity_policy": {
+                                "version_note": "1.2",
+                                "author_source": "fixture",
+                                "author_channel": "local",
+                                "sha256": trainer_sha,
+                                "size_bytes": len(trainer_bytes),
+                                "signature_status": "unsigned",
+                                "risk_level": "high",
+                                "capabilities": ["fixture"],
+                                "redistribution_status": "test_only",
+                            },
+                        }
+                    ],
+                }
+            )
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            bundled_dir = root / "bundled"
+            bundled_dir.mkdir()
+            managed_dir = root / "managed"
+
+            # 1. Slim split case (bundled=True in catalog, payload missing on disk) -> bundled_source None
+            slim_mgr = ModManager(
+                make_trainer_catalog(bundled=True),
+                managed_dir,
+                bundled_dir,
+                game_exe_provider=lambda: None,
+                game_running_provider=lambda _p: True,
+            )
+            self.assertIsNone(slim_mgr.bundled_source("soul-stone-trainer"))
+            self.assertEqual(slim_mgr.status("soul-stone-trainer").state, "not_installed")
+            self.assertFalse(slim_mgr.status("soul-stone-trainer").source_bundled)
+            with self.assertRaises(ModSourceRequired):
+                slim_mgr.install("soul-stone-trainer")
+
+            # 2. Merged bundled case: works with game closed, game running, OR game path unset
+            raw_exe = bundled_dir / expected_name
+            raw_exe.write_bytes(trainer_bytes)
+            for running_state in (False, True):
+                mgr = ModManager(
+                    make_trainer_catalog(bundled=True),
+                    managed_dir,
+                    bundled_dir,
+                    game_exe_provider=lambda: None,
+                    game_running_provider=lambda _p, s=running_state: s,
+                )
+                self.assertEqual(mgr.bundled_source("soul-stone-trainer"), raw_exe.resolve())
+                self.assertTrue(mgr.status("soul-stone-trainer").source_bundled)
+                installed = mgr.install("soul-stone-trainer")
+                self.assertEqual(installed.read_bytes(), trainer_bytes)
+                self.assertTrue(mgr.status("soul-stone-trainer").installed)
+                with mock.patch("toolbox.mod_manager.subprocess.Popen") as popen_mock:
+                    mgr.launch("soul-stone-trainer")
+                    popen_mock.assert_called_once_with(
+                        [str(installed)],
+                        cwd=str(installed.parent),
+                        close_fds=True,
+                    )
+                self.assertTrue(mgr.uninstall("soul-stone-trainer"))
+                self.assertFalse(mgr.status("soul-stone-trainer").installed)
+
+            # 3. Unbundled (public-core) case: installs cleanly from raw .exe OR companion/flat/renamed .zip
+            pub_mgr = ModManager(
+                make_trainer_catalog(bundled=False),
+                managed_dir,
+                root / "empty-bundled",
+                game_exe_provider=lambda: None,
+                game_running_provider=lambda _p: True,
+            )
+            self.assertIsNone(pub_mgr.bundled_source("soul-stone-trainer"))
+
+            companion_zip = root / "可选灵魂石修改器扩展包.zip"
+            with zipfile.ZipFile(companion_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("可选灵魂石修改器扩展包-一步安装说明.txt", "readme".encode("utf-8"))
+                zf.writestr(f"_internal/third_party/{expected_name}", trainer_bytes)
+            installed = pub_mgr.install("soul-stone-trainer", companion_zip)
+            self.assertEqual(installed.read_bytes(), trainer_bytes)
+            self.assertTrue(pub_mgr.status("soul-stone-trainer").installed)
+            self.assertEqual(list(managed_dir.rglob("*.lc2tmp")), [])
+            self.assertTrue(pub_mgr.uninstall("soul-stone-trainer"))
+
+            renamed_zip = root / "renamed_trainer.zip"
+            with zipfile.ZipFile(renamed_zip, "w") as zf:
+                zf.writestr("nested/SoulStoneTool.exe", trainer_bytes)
+            installed = pub_mgr.install("soul-stone-trainer", renamed_zip)
+            self.assertEqual(installed.read_bytes(), trainer_bytes)
+            self.assertTrue(pub_mgr.uninstall("soul-stone-trainer"))
+
+            # 4. Fail-closed checks on bad / tampered / unsafe .zip archives
+            bad_hash_zip = root / "bad_hash.zip"
+            tampered = bytearray(trainer_bytes)
+            tampered[-1] ^= 0xFF
+            with zipfile.ZipFile(bad_hash_zip, "w") as zf:
+                zf.writestr(f"_internal/third_party/{expected_name}", bytes(tampered))
+            with self.assertRaises(ModIntegrityError) as err:
+                pub_mgr.install("soul-stone-trainer", bad_hash_zip)
+            self.assertEqual(err.exception.code, "source_hash_mismatch")
+
+            bad_size_zip = root / "bad_size.zip"
+            with zipfile.ZipFile(bad_size_zip, "w") as zf:
+                zf.writestr(expected_name, trainer_bytes[:-1])
+            with self.assertRaises(ModIntegrityError) as err:
+                pub_mgr.install("soul-stone-trainer", bad_size_zip)
+            self.assertEqual(err.exception.code, "source_size_mismatch")
+
+            missing_zip = root / "missing.zip"
+            with zipfile.ZipFile(missing_zip, "w") as zf:
+                zf.writestr("readme.txt", b"no trainer here")
+            with self.assertRaises(ModIntegrityError) as err:
+                pub_mgr.install("soul-stone-trainer", missing_zip)
+            self.assertEqual(err.exception.code, "source_member_missing")
+
+            traversal_zip = root / "traversal.zip"
+            with zipfile.ZipFile(traversal_zip, "w") as zf:
+                zf.writestr("../escape.txt", b"evil")
+                zf.writestr(f"_internal/third_party/{expected_name}", trainer_bytes)
+            with self.assertRaises(ModIntegrityError) as err:
+                pub_mgr.install("soul-stone-trainer", traversal_zip)
+            self.assertEqual(err.exception.code, "source_unreadable")
+
+            dup_case_zip = root / "dup_case.zip"
+            with zipfile.ZipFile(dup_case_zip, "w") as zf:
+                zf.writestr("Note.txt", b"a")
+                zf.writestr("note.txt", b"b")
+                zf.writestr(expected_name, trainer_bytes)
+            with self.assertRaises(ModIntegrityError) as err:
+                pub_mgr.install("soul-stone-trainer", dup_case_zip)
+            self.assertEqual(err.exception.code, "source_unreadable")
+
+            symlink_zip = root / "symlink.zip"
+            with zipfile.ZipFile(symlink_zip, "w") as zf:
+                link_info = zipfile.ZipInfo("link.exe")
+                link_info.external_attr = 0o120777 << 16
+                zf.writestr(link_info, expected_name)
+                zf.writestr(expected_name, trainer_bytes)
+            with self.assertRaises(ModIntegrityError) as err:
+                pub_mgr.install("soul-stone-trainer", symlink_zip)
+            self.assertEqual(err.exception.code, "source_unreadable")
+
+            encrypted_zip = root / "encrypted.zip"
+            with zipfile.ZipFile(encrypted_zip, "w") as zf:
+                enc_info = zipfile.ZipInfo(expected_name)
+                zf.writestr(enc_info, trainer_bytes)
+            raw_zip = bytearray(encrypted_zip.read_bytes())
+            # Flip general purpose bit 0 (encrypted) in central directory entry
+            cd_offset = raw_zip.rfind(b"PK\x01\x02")
+            raw_zip[cd_offset + 8] |= 0x01
+            encrypted_zip.write_bytes(bytes(raw_zip))
+            with self.assertRaises(ModIntegrityError) as err:
+                pub_mgr.install("soul-stone-trainer", encrypted_zip)
+            self.assertEqual(err.exception.code, "source_unreadable")
+
+            corrupt_zip = root / "corrupt.zip"
+            corrupt_zip.write_bytes(b"not a valid zip file")
+            with self.assertRaises(ModIntegrityError) as err:
+                pub_mgr.install("soul-stone-trainer", corrupt_zip)
+            self.assertEqual(err.exception.code, "source_unreadable")
+
+            self.assertEqual(pub_mgr.status("soul-stone-trainer").state, "not_installed")
+            self.assertEqual(list(managed_dir.rglob("*.lc2tmp")), [])
+
+        # 5. Retired real catalog entry: bundled_source is None even if legacy EXE exists,
+        #    and any pre-existing managed copy can still be detected and cleanly uninstalled.
+        core_catalog = ModCatalog.from_file(PROJECT_ROOT / "assets" / "mod_catalog.json")
+        trainer_desc = core_catalog.get("soul-stone-trainer")
+        self.assertFalse(trainer_desc.operation.bundled)
+        self.assertFalse(trainer_desc.operation.optional_addon_pack)
+        self.assertEqual(trainer_desc.operation.compat_status, "outdated_1201")
+        self.assertTrue(trainer_desc.operation.is_outdated)
+        self.assertIn("灵魂石工坊", trainer_desc.operation.compat_reason)
+        with tempfile.TemporaryDirectory() as retired_dir:
+            rroot = Path(retired_dir)
+            retired_mgr = ModManager(
+                core_catalog,
+                rroot / "managed",
+                PROJECT_ROOT / "third_party",
+            )
+            self.assertIsNone(retired_mgr.bundled_source("soul-stone-trainer"))
+            # Simulate a pre-existing legacy copy in managed_mods/soul-stone-trainer
+            legacy_copy = rroot / "managed" / "soul-stone-trainer" / expected_name
+            legacy_copy.parent.mkdir(parents=True)
+            legacy_copy.write_bytes(b"legacy-trainer-copy")
+            self.assertEqual(retired_mgr.status("soul-stone-trainer").state, "integrity_error")
+            self.assertTrue(retired_mgr.uninstall("soul-stone-trainer"))
+            self.assertFalse(legacy_copy.exists())
+            self.assertEqual(retired_mgr.status("soul-stone-trainer").state, "not_installed")
+
+        # 6. Historical local trainer archive (if present) stays untouched and matches integrity_policy
+        real_trainer = PROJECT_ROOT / "third_party" / expected_name
+        if real_trainer.is_file():
+            self.assertEqual(real_trainer.stat().st_size, trainer_desc.integrity_policy.size_bytes)
+            real_digest = hashlib.sha256(real_trainer.read_bytes()).hexdigest().upper()
+            self.assertEqual(real_digest, trainer_desc.integrity_policy.sha256)
+
+    def test_v201_zip_preflight_bounds_and_retired_trainer_backend_guard(self) -> None:
+        import struct
+        from unittest import mock
+        import zipfile
+
+        exe_bytes = b"MZtrainer-guard-fixture" * 16
+        exe_sha = hashlib.sha256(exe_bytes).hexdigest().upper()
+        expected_name = "LostCastle2SoulStoneTrainer v1.2.exe"
+
+        def make_cat(compat_status: str, compat_reason: str = "") -> ModCatalog:
+            op: dict[str, object] = {
+                "kind": "external_trainer",
+                "expected_filename": expected_name,
+                "bundled": False,
+                "optional_addon_pack": False,
+                "compat_status": compat_status,
+            }
+            if compat_reason:
+                op["compat_reason"] = compat_reason
+            return ModCatalog.from_payload(
+                {
+                    "schema_version": 2,
+                    "entries": [
+                        {
+                            "id": "soul-stone-trainer",
+                            "display": {
+                                "name": "灵魂石修改器",
+                                "version": "1.2",
+                                "author": "恨你不见",
+                                "summary": "生成和管理灵魂石",
+                            },
+                            "operation": op,
+                            "integrity_policy": {
+                                "version_note": "1.2",
+                                "author_source": "fixture",
+                                "author_channel": "local",
+                                "sha256": exe_sha,
+                                "size_bytes": len(exe_bytes),
+                                "signature_status": "unsigned",
+                                "risk_level": "high",
+                                "capabilities": ["fixture"],
+                                "redistribution_status": "test_only",
+                            },
+                        }
+                    ],
+                }
+            )
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir).resolve()
+            active_mgr = ModManager(make_cat("static_ok"), root / "managed_active", root / "empty")
+
+            # 1. P1: EOCD with >512 entries rejected BEFORE zipfile.ZipFile parses central directory
+            too_many_eocd = root / "too_many.zip"
+            too_many_eocd.write_bytes(
+                b"PK\x05\x06" + struct.pack("<HHHHIIH", 0, 0, 600, 600, 1024, 0, 0)
+            )
+            with mock.patch("toolbox.mod_manager.zipfile.ZipFile") as zf_mock:
+                with self.assertRaises(ModIntegrityError) as err:
+                    active_mgr.install("soul-stone-trainer", too_many_eocd)
+                self.assertEqual(err.exception.code, "source_unreadable")
+                zf_mock.assert_not_called()
+
+            # 2. P1: EOCD with >2 MiB central directory rejected BEFORE zipfile.ZipFile opens it
+            huge_cd = root / "huge_cd.zip"
+            huge_cd.write_bytes(
+                b"PK\x05\x06" + struct.pack("<HHHHIIH", 0, 0, 1, 1, 5 * 1024 * 1024, 0, 0)
+            )
+            with mock.patch("toolbox.mod_manager.zipfile.ZipFile") as zf_mock:
+                with self.assertRaises(ModIntegrityError) as err:
+                    active_mgr.install("soul-stone-trainer", huge_cd)
+                self.assertEqual(err.exception.code, "source_unreadable")
+                zf_mock.assert_not_called()
+
+            # 3. P1: ZIP64 EOCD claiming 10,000 entries rejected BEFORE zipfile.ZipFile opens it
+            z64_zip = root / "z64_many.zip"
+            z64_record = b"PK\x06\x06" + struct.pack(
+                "<QHHIIQQQQ", 44, 45, 45, 0, 0, 10000, 10000, 1024, 0
+            )
+            z64_locator = b"PK\x06\x07" + struct.pack("<IQI", 0, 0, 1)
+            z64_eocd = b"PK\x05\x06" + struct.pack("<HHHHIIH", 0, 0, 0xFFFF, 0xFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0)
+            z64_zip.write_bytes(z64_record + z64_locator + z64_eocd)
+            with mock.patch("toolbox.mod_manager.zipfile.ZipFile") as zf_mock:
+                with self.assertRaises(ModIntegrityError) as err:
+                    active_mgr.install("soul-stone-trainer", z64_zip)
+                self.assertEqual(err.exception.code, "source_unreadable")
+                zf_mock.assert_not_called()
+
+            # 4. P1: Real 513-entry ZIP rejected BEFORE zipfile.ZipFile opens it
+            real_513 = root / "real_513.zip"
+            with zipfile.ZipFile(real_513, "w") as zf:
+                for idx in range(513):
+                    zf.writestr(f"f{idx}.txt", b"x")
+            with mock.patch("toolbox.mod_manager.zipfile.ZipFile") as zf_mock:
+                with self.assertRaises(ModIntegrityError) as err:
+                    active_mgr.install("soul-stone-trainer", real_513)
+                self.assertEqual(err.exception.code, "source_unreadable")
+                zf_mock.assert_not_called()
+
+            # 5. P2: Retired (outdated_1201) external trainer rejects install & launch even with valid bytes,
+            #    while preserving status() and uninstall() for legacy cleanup.
+            retired_managed = root / "managed_retired"
+            retired_mgr = ModManager(
+                make_cat("outdated_1201", "请改用内置「灵魂石工坊」。"),
+                retired_managed,
+                root / "empty",
+            )
+            valid_src = root / expected_name
+            valid_src.write_bytes(exe_bytes)
+            with self.assertRaisesRegex(ModManagerError, "已停用"):
+                retired_mgr.install("soul-stone-trainer", valid_src)
+            self.assertEqual(retired_mgr.status("soul-stone-trainer").state, "not_installed")
+
+            existing_copy = retired_managed / "soul-stone-trainer" / expected_name
+            existing_copy.parent.mkdir(parents=True)
+            existing_copy.write_bytes(exe_bytes)
+            self.assertTrue(retired_mgr.status("soul-stone-trainer").installed)
+            with mock.patch("toolbox.mod_manager.subprocess.Popen") as popen_mock:
+                with self.assertRaisesRegex(ModManagerError, "已停用"):
+                    retired_mgr.launch("soul-stone-trainer")
+                popen_mock.assert_not_called()
+            self.assertTrue(retired_mgr.uninstall("soul-stone-trainer"))
+            self.assertFalse(existing_copy.exists())
+            self.assertEqual(retired_mgr.status("soul-stone-trainer").state, "not_installed")
+
+            # Real tracked catalogs enforce backend retirement on install & launch
+            for cat_name in ("mod_catalog.json", "mod_catalog.public.json"):
+                real_cat = ModCatalog.from_file(PROJECT_ROOT / "assets" / cat_name)
+                real_mgr = ModManager(real_cat, root / f"real_{cat_name}", PROJECT_ROOT / "third_party")
+                with self.assertRaisesRegex(ModManagerError, "已停用"):
+                    real_mgr.install("soul-stone-trainer", valid_src)
+                with self.assertRaisesRegex(ModManagerError, "已停用"):
+                    real_mgr.launch("soul-stone-trainer")
 
 
 if __name__ == "__main__":

@@ -6,8 +6,10 @@ using LC2;
 using LC2ToolboxFeatures.Modules;
 using System.Diagnostics;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Text.Unicode;
 using UnityEngine;
 
 namespace LC2ToolboxFeatures;
@@ -17,7 +19,7 @@ public sealed class Plugin : BasePlugin
 {
     public const string PluginGuid = "cn.zidus.lc2.toolbox.features";
     public const string PluginName = "LC2 工具箱 · 队伍状态、配装与内置增强";
-    public const string PluginVersion = "2.0.0";
+    public const string PluginVersion = "2.0.1";
 
     internal static readonly string DirectoryPath = Path.Combine(Paths.ConfigPath, "LC2Toolbox");
     internal static ManualLogSource RuntimeLog;
@@ -42,6 +44,10 @@ public sealed class FeatureDriver : MonoBehaviour
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions CompactWriteOptions = new()
+    {
+        Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
+    };
     private static readonly Regex RichTagRegex = new("<[^>]*>", RegexOptions.Compiled);
     private static readonly Regex ControlSpaceRegex = new(@"[\r\n\t]+", RegexOptions.Compiled);
     private static readonly Regex RequestIdRegex = new("^[a-f0-9]{32}$", RegexOptions.Compiled);
@@ -49,6 +55,7 @@ public sealed class FeatureDriver : MonoBehaviour
     private static int ProcessId => Process.GetCurrentProcess().Id;
 
     private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly SoulStoneWorkshop _workshop = new();
     private readonly IBuiltinModule[] _modules =
     {
         new EnemyHpBarsModule(),
@@ -102,6 +109,23 @@ public sealed class FeatureDriver : MonoBehaviour
             catch (Exception ex)
             {
                 Plugin.RuntimeLog?.LogWarning($"[LC2ToolboxFeatures] Request loop error: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        // Frame-pace any active Soul Stone batch generation (1-2 gems/frame, zero stutter)
+        if (_workshop.HasPendingBatch)
+        {
+            try
+            {
+                _workshop.TickPendingBatch(
+                    _settings.LoadoutEnabled,
+                    ProcessId,
+                    payload => WriteJson("result.json", payload),
+                    InvalidateLoadoutCache);
+            }
+            catch (Exception ex)
+            {
+                Plugin.RuntimeLog?.LogWarning($"[LC2ToolboxFeatures] Workshop batch error: {ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -174,6 +198,7 @@ public sealed class FeatureDriver : MonoBehaviour
     [HideFromIl2Cpp]
     private void ShutdownModules()
     {
+        _workshop.FlushOnShutdown(ProcessId, payload => WriteJson("result.json", payload));
         for (int i = 0; i < _modules.Length; i++)
         {
             try
@@ -342,9 +367,16 @@ public sealed class FeatureDriver : MonoBehaviour
     }
 
     [HideFromIl2Cpp]
+    private void InvalidateLoadoutCache()
+    {
+        _nextLoadoutRebuild = 0;
+        _cachedLoadoutSignature = "";
+    }
+
+    [HideFromIl2Cpp]
     private static void WriteJson(string filename, object data)
     {
-        WriteAtomicText(filename, JsonSerializer.Serialize(data));
+        WriteAtomicText(filename, JsonSerializer.Serialize(data, CompactWriteOptions));
     }
 
     [HideFromIl2Cpp]
@@ -370,7 +402,7 @@ public sealed class FeatureDriver : MonoBehaviour
                 writer.WriteString("error", error);
             }
             writer.WritePropertyName("team");
-            JsonSerializer.Serialize(writer, team);
+            JsonSerializer.Serialize(writer, team, CompactWriteOptions);
             writer.WritePropertyName("loadout");
             if (string.IsNullOrEmpty(loadoutRawJson))
             {
@@ -507,25 +539,30 @@ public sealed class FeatureDriver : MonoBehaviour
         {
             var emptyEquipment = assets is not null && (assets.GetItemDataListByType(ItemType.Weapon)?.Count ?? 0) == 0;
             var emptyEnchantments = enchantmentMgr is not null && (enchantmentMgr._dataAsset_Good?.Datas?.Count ?? 0) == 0;
-            if (emptyEquipment || emptyEnchantments)
+            var emptyGemSkills = SoulStoneWorkshop.IsGemSkillSheetMissing(mgr);
+            if (emptyEquipment || emptyEnchantments || emptyGemSkills)
             {
                 _nextAssetRequest = nowSec + 30.0;
                 if (emptyEquipment) _ = assets.LoadInGameAssetAsync();
                 if (emptyEnchantments) _ = enchantmentMgr.LC2_IInGameAssetLoader_LoadInGameAssetAsync();
+                if (emptyGemSkills) _ = mgr.LC2_IInGameAssetLoader_LoadInGameAssetAsync();
             }
         }
 
-        // Compute cheap structural signature before allocating/serializing ~158KB catalog
+        // Compute cheap structural signature before allocating/serializing static catalog
         var weaponCount = assets?.GetItemDataListByType(ItemType.Weapon)?.Count ?? 0;
         var armorCount = assets?.GetItemDataListByType(ItemType.Armor)?.Count ?? 0;
         var inscList = local is not null && mgr is not null ? mgr.GetInscriptionList(local) : null;
         var inscCount = inscList?.Count ?? 0;
         var ownedGems = local is not null && mgr is not null ? mgr.InscriptionGemList : null;
         var gemCount = ownedGems?.Count ?? 0;
+        var gemSkillCount = SoulStoneWorkshop.GetGemSkillCount(mgr);
+        var gemCacheVersion = SoulStoneWorkshop.GetGemCacheVersion(mgr);
+        var tailGemHash = SoulStoneWorkshop.GetTailGemHash(ownedGems);
         var goodEnchantCount = enchantmentMgr?._dataAsset_Good?.Datas?.Count ?? 0;
         var equippedGemSig = ComputeEquippedGemSignature(inscList);
         var localPtr = local?.Pointer.ToInt64() ?? 0L;
-        var signature = $"{inCamp}|{localPtr}|{weaponCount}|{armorCount}|{inscCount}|{gemCount}|{goodEnchantCount}|{equippedGemSig}";
+        var signature = $"{inCamp}|{localPtr}|{weaponCount}|{armorCount}|{inscCount}|{gemCount}|{gemSkillCount}|{gemCacheVersion}|{tailGemHash}|{goodEnchantCount}|{equippedGemSig}";
 
         if (_cachedLoadoutJson is not null
             && nowSec < _nextLoadoutRebuild
@@ -602,29 +639,8 @@ public sealed class FeatureDriver : MonoBehaviour
             }
         }
 
-        var gems = new List<object>();
-        var seenGemIds = new HashSet<int>();
-        if (ownedGems is not null)
-        {
-            for (int i = 0; i < ownedGems.Count && gems.Count < 2000; i++)
-            {
-                var gem = ownedGems[i];
-                if (gem is null || gem.IsEmptyData) continue;
-                var gemId = gem.DataHashID;
-                if (!seenGemIds.Add(gemId))
-                {
-                    continue;
-                }
-                gems.Add(new
-                {
-                    id = gemId,
-                    name = CleanText(gem.GemNameText),
-                    main = CleanText(gem.MainSkillNameText),
-                    sub = gem.HaveSubSkill ? CleanText(gem.SubSkillNameText) : "",
-                    kind = gem.SlotType.ToString(),
-                });
-            }
-        }
+        var inputPlayer = PlayerManager.Instance?.InputPlayer;
+        var (gemSkills, skillMap) = SoulStoneWorkshop.BuildSkillCatalog(mgr, inputPlayer);
 
         var enchantments = new List<object>();
         if (enchantmentMgr is not null && local is not null)
@@ -632,7 +648,6 @@ public sealed class FeatureDriver : MonoBehaviour
             var source = enchantmentMgr._dataAsset_Good?.Datas;
             if (source is not null)
             {
-                var inputPlayer = PlayerManager.Instance?.InputPlayer;
                 for (int i = 0; i < source.Count && i < 256; i++)
                 {
                     enchantments.Add(new
@@ -644,15 +659,38 @@ public sealed class FeatureDriver : MonoBehaviour
             }
         }
 
+        // Reserve exact UTF-8 byte budget so snapshot.json stays safely under Python's 8 MiB cap.
+        int baseLoadoutBytes = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            in_camp = inCamp,
+            equipment,
+            inscriptions,
+            gems = Array.Empty<object>(),
+            gems_total_count = 0,
+            gems_truncated = true,
+            gem_skills = gemSkills,
+            enchantments,
+        }, CompactWriteOptions).Length + 256;
+        int gemByteBudget = Math.Max(0, SoulStoneWorkshop.MaxLoadoutUtf8Bytes - baseLoadoutBytes);
+        var (gems, gemsTotalCount, gemsTruncated) = SoulStoneWorkshop.BuildOwnedGems(
+            mgr,
+            ownedGems,
+            skillMap,
+            CompactWriteOptions,
+            gemByteBudget);
+
         var loadoutObj = new
         {
             in_camp = inCamp,
             equipment,
             inscriptions,
             gems,
+            gems_total_count = gemsTotalCount,
+            gems_truncated = gemsTruncated,
+            gem_skills = gemSkills,
             enchantments,
         };
-        _cachedLoadoutJson = JsonSerializer.Serialize(loadoutObj);
+        _cachedLoadoutJson = JsonSerializer.Serialize(loadoutObj, CompactWriteOptions);
         _cachedLoadoutSignature = signature;
         _nextLoadoutRebuild = nowSec + LoadoutCacheMaxAgeSec;
 
@@ -673,6 +711,9 @@ public sealed class FeatureDriver : MonoBehaviour
             listed_equipment = equipment.Count,
             listed_enchantments = enchantments.Count,
             listed_gems = gems.Count,
+            gems_total_count = gemsTotalCount,
+            gems_truncated = gemsTruncated,
+            listed_gem_skills = gemSkills.Count,
         });
 
         return _cachedLoadoutJson;
@@ -728,7 +769,7 @@ public sealed class FeatureDriver : MonoBehaviour
             {
                 throw new InvalidOperationException("配装助手已关闭。");
             }
-            if (_pending is not null)
+            if (_pending is not null || _workshop.HasPendingBatch)
             {
                 throw new InvalidOperationException("上一个配装请求仍在等待游戏确认。");
             }
@@ -765,19 +806,7 @@ public sealed class FeatureDriver : MonoBehaviour
             {
                 var mgr = GlobalManager.InscriptionMgr;
                 var inscription = mgr?.GetInscriptionByID(local, request.inscription_id);
-                var owned = mgr?.InscriptionGemList;
-                Gem gem = null;
-                if (owned is not null)
-                {
-                    for (int i = 0; i < owned.Count && i < 2000; i++)
-                    {
-                        if (owned[i].DataHashID == request.gem_id)
-                        {
-                            gem = owned[i];
-                            break;
-                        }
-                    }
-                }
+                var gem = SoulStoneWorkshop.FindOwnedGemById(mgr, request.gem_id);
                 if (inscription is null || gem is null || request.slot < 0
                     || request.slot >= inscription.UnlockSlotCount || !inscription.CouldPutGem(request.slot, gem))
                 {
@@ -785,6 +814,24 @@ public sealed class FeatureDriver : MonoBehaviour
                 }
                 mgr!.EquipGem(hero, inscription.WeaponType, inscription.ID, request.slot, gem);
                 mgr.SaveDataAsync();
+            }
+            else if (request.action == "create_gem")
+            {
+                var pendingPayload = _workshop.StartCreateGem(request, hero, ProcessId);
+                WriteJson("result.json", pendingPayload);
+                return;
+            }
+            else if (request.action == "delete_gems")
+            {
+                var deletePayload = SoulStoneWorkshop.ExecuteDeleteGems(request, ProcessId, InvalidateLoadoutCache);
+                WriteJson("result.json", deletePayload);
+                return;
+            }
+            else if (request.action == "set_gem_favorite")
+            {
+                var favoritePayload = SoulStoneWorkshop.ExecuteSetGemFavorite(request, ProcessId, InvalidateLoadoutCache);
+                WriteJson("result.json", favoritePayload);
+                return;
             }
             else if (request.action == "enchantment")
             {
@@ -830,6 +877,7 @@ public sealed class FeatureDriver : MonoBehaviour
                 request_id = request.request_id,
                 game_pid = ProcessId,
                 state = "error",
+                ok = false,
                 message = CleanText(error.Message, 200),
             });
         }
@@ -872,10 +920,11 @@ public sealed class FeatureDriver : MonoBehaviour
                     request_id = request.request_id,
                     game_pid = ProcessId,
                     state = "complete",
+                    ok = true,
                     message = "已确认当前角色的配装更新。",
                 });
                 _pending = null;
-                _nextLoadoutRebuild = 0;
+                InvalidateLoadoutCache();
             }
             else if (_clock.Elapsed.TotalSeconds - pending.Started > 10.0)
             {
@@ -890,6 +939,7 @@ public sealed class FeatureDriver : MonoBehaviour
                 request_id = pending.Request.request_id,
                 game_pid = ProcessId,
                 state = "error",
+                ok = false,
                 message = CleanText(error.Message, 200),
             });
             _pending = null;
@@ -919,4 +969,11 @@ public sealed class FeatureRequest
     public int gem_id { get; set; }
     public int slot { get; set; }
     public int enchantment_id { get; set; }
+    public string main_power_type { get; set; } = "";
+    public int main_level { get; set; }
+    public string sub_power_type { get; set; } = "";
+    public int sub_level { get; set; }
+    public int count { get; set; } = 1;
+    public int[] gem_ids { get; set; }
+    public bool favorite { get; set; }
 }
